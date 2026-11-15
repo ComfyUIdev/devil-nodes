@@ -1,10 +1,10 @@
 [project]
 name = "devil-nodes"
 version = "1.2.0"
-description = "ComfyUI nodes by ComfyUIdev. Favorite jumps to a saved canvas anchor. Workflow Helper is a shareable workflow card with a Markdown how-to, model downloads, and pack checks. Workflow Note is a how-to card with model, pack, and link checks."
+description = "ComfyUI nodes by comfyuidev.com. Favorite jumps to a saved canvas anchor. Workflow Helper is a shareable workflow card with a Markdown how-to, model downloads, and pack checks. Workflow Note is a guide card with banner and tile layouts."
 license = { file = "LICENSE" }
 requires-python = ">=3.8"
-authors = [{ name = "ComfyUIdev" }]
+authors = [{ name = "comfyuidev.com" }]
 dependencies = []
 classifiers = [
   "Operating System :: OS Independent",
