@@ -6,6 +6,10 @@
 - Card, banner, and info tile are three layouts. The tile serializes as Workflow Note Tile, opens the full note, and can be resized from the grip or with the arrow keys.
 - Model rows are plain download links. Check files marks each file found or missing, including extra model folders and the clip / unet folder aliases. A single subfolder match can be applied to the loaders in the graph.
 - Pack rows can be detected from the graph, including subgraphs. A missing probe class offers Update through ComfyUI Manager or the Registry. devil-nodes is listed with its Registry page.
+- Workflow Helper how-to buttons use `[[button: Label | https://url | #color | style]]`. The pill opens in a new tab. Styles are link, download, read more, and plain. A download button can show a size badge. Several buttons on one line sit side by side and wrap.
+- The how-to toolbar has **Button**, which asks for the label, URL, color, and style, then inserts that line.
+- A pasted Pixaroma button (`pix-note-btnblock` with a download, view-page, read-more, or plain link) is shown as one of these pills. Only its label, link, color, and style are kept.
+- The pack description names comfyuidev.com and describes Workflow Note as a guide card with banner and tile layouts.
 
 ## 1.1.4 - 2026-11-17
 
