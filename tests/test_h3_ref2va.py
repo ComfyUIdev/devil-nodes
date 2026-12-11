@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import builtins
 import importlib.util
+import io
 import json
 import re
 import sys
@@ -155,6 +156,42 @@ def _load_h3():
 
 
 h3 = _load_h3()
+
+
+def _load_pack(name):
+    """Import the pack the way ComfyUI does: exec the package ``__init__.py``."""
+    spec = importlib.util.spec_from_file_location(
+        name,
+        ROOT / "__init__.py",
+        submodule_search_locations=[str(ROOT)],
+    )
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+def _register_like_comfyui(module):
+    """Stub of ComfyUI ``nodes.py`` ``load_custom_node`` (master).
+
+    The mappings branch returns before the entry-point branch, matching
+    ``if NODE_CLASS_MAPPINGS ... elif comfy_entrypoint``.
+    """
+    classes = {}
+    display = {}
+    if hasattr(module, "NODE_CLASS_MAPPINGS") and getattr(module, "NODE_CLASS_MAPPINGS") is not None:
+        for name, node_cls in module.NODE_CLASS_MAPPINGS.items():
+            classes[name] = node_cls
+        if (
+            hasattr(module, "NODE_DISPLAY_NAME_MAPPINGS")
+            and getattr(module, "NODE_DISPLAY_NAME_MAPPINGS") is not None
+        ):
+            for name, display_name in module.NODE_DISPLAY_NAME_MAPPINGS.items():
+                display[name] = display_name
+        return "NODE_CLASS_MAPPINGS", classes, display
+    elif hasattr(module, "comfy_entrypoint"):
+        return "comfy_entrypoint", classes, display
+    return "skipped", classes, display
 
 
 class _Result:
@@ -386,7 +423,7 @@ class H3NodeTests(unittest.TestCase):
         self.assertIn(LINUX_X86_64_INSTALL, readme)
         self.assertIn("linux_aarch64", readme)
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.3.1"', project)
+        self.assertIn('version = "1.3.2"', project)
         self.assertNotIn("codecopsd-codec @", project)
         self.assertNotIn("pyyaml", project.lower())
         self.assertIn('"av"', project)
@@ -449,22 +486,71 @@ class H3NodeTests(unittest.TestCase):
         self.assertEqual(links[11][1:3], [devil["id"], 2])
 
     def test_pack_import_does_not_load_the_codec_reader(self):
-        name = "devil_nodes_pack_under_test"
-        spec = importlib.util.spec_from_file_location(
-            name,
-            ROOT / "__init__.py",
-            submodule_search_locations=[str(ROOT)],
-        )
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[name] = module
-        spec.loader.exec_module(module)
+        module = _load_pack("devil_nodes_pack_under_test")
         self.assertIn("WorkflowHelper", module.NODE_CLASS_MAPPINGS)
         self.assertIn("WorkflowNote", module.NODE_CLASS_MAPPINGS)
-        self.assertTrue(asyncio.iscoroutinefunction(module.comfy_entrypoint))
+        self.assertIn("DevilH3Ref2VAEncodeLoRA", module.NODE_CLASS_MAPPINGS)
+        self.assertFalse(hasattr(module, "comfy_entrypoint"))
         loaded = [key for key in sys.modules if "codecopsd_lib" in key or key == "codecopsd_codec"]
         self.assertEqual(loaded, [])
         text = (ROOT / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("h3_ref2va", text)
+        self.assertNotIn("def comfy_entrypoint", text)
+
+    def test_comfy_load_registers_ref2va_with_the_other_nodes(self):
+        """ComfyUI load_custom_node uses mappings and never reaches the entry point."""
+        module = _load_pack("devil_nodes_comfy_load")
+        branch, classes, display = _register_like_comfyui(module)
+        self.assertEqual(branch, "NODE_CLASS_MAPPINGS")
+        self.assertEqual(
+            set(classes),
+            {
+                "WorkflowHelper",
+                "WorkflowNote",
+                "WorkflowNoteTile",
+                "DevilH3Ref2VAEncodeLoRA",
+            },
+        )
+        # Favorite is a frontend node. A Python class under that id would hide it.
+        self.assertNotIn("Favorite", classes)
+        self.assertEqual(display["WorkflowHelper"], "Workflow Helper")
+        self.assertEqual(display["WorkflowNote"], "Workflow Note")
+        self.assertEqual(display["WorkflowNoteTile"], "Workflow Note Tile")
+        folders = types.ModuleType("folder_paths")
+        folders.get_filename_list = lambda kind: []
+        comfy_nodes = types.ModuleType("nodes")
+        comfy_nodes.MAX_RESOLUTION = 8192
+        with patch.dict(sys.modules, {"folder_paths": folders, "nodes": comfy_nodes}):
+            schema = classes["DevilH3Ref2VAEncodeLoRA"].define_schema()
+        self.assertEqual(schema.node_id, "DevilH3Ref2VAEncodeLoRA")
+        self.assertEqual(display["DevilH3Ref2VAEncodeLoRA"], schema.display_name)
+        self.assertEqual(schema.display_name, "Devil H3 Ref2VA Encode + LoRA (CodecOPSD)")
+        self.assertIs(classes["DevilH3Ref2VAEncodeLoRA"], module.NODE_CLASS_MAPPINGS["DevilH3Ref2VAEncodeLoRA"])
+        loaded = [key for key in sys.modules if "codecopsd_lib" in key or key == "codecopsd_codec"]
+        self.assertEqual(loaded, [])
+
+    def test_ref2va_import_failure_keeps_the_other_nodes(self):
+        real_import = builtins.__import__
+
+        def refuse(name, globals=None, locals=None, fromlist=(), level=0):
+            if name == "py.h3_ref2va" or name.endswith(".h3_ref2va"):
+                raise ImportError("codecopsd_codec is not installed")
+            return real_import(name, globals, locals, fromlist, level)
+
+        buffer = io.StringIO()
+        with patch("builtins.__import__", refuse):
+            with patch("sys.stdout", buffer):
+                module = _load_pack("devil_nodes_ref2va_import_fails")
+        self.assertEqual(
+            set(module.NODE_CLASS_MAPPINGS),
+            {"WorkflowHelper", "WorkflowNote", "WorkflowNoteTile"},
+        )
+        self.assertNotIn("DevilH3Ref2VAEncodeLoRA", module.NODE_CLASS_MAPPINGS)
+        self.assertEqual(module.NODE_DISPLAY_NAME_MAPPINGS["WorkflowHelper"], "Workflow Helper")
+        ref2va_lines = [line for line in buffer.getvalue().splitlines() if "Ref2VA" in line]
+        self.assertEqual(ref2va_lines, [
+            "[devil-nodes] Devil H3 Ref2VA Encode + LoRA was not registered: codecopsd_codec is not installed",
+        ])
 
 
 if __name__ == "__main__":
