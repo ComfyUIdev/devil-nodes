@@ -21,9 +21,10 @@ runs, is a separate package under the LGPL-2.1-or-later terms shipped
 inside that wheel.
 
 What devil-nodes changed
-- codec_pruning/codec.py and the YAML files in codecopsd_lib/configs/ are
-  byte-identical to Kiteretsu77/CodecOPSD main (tree recorded in the unit
-  test). They were not edited.
+- The x264 encode in codec_pruning/codec.py was moved in-process with PyAV,
+  and the configs were converted to Python, by comfyuidev.com in 2026.
+- codec_pruning/codec.py keeps the CodecOPSD token decision. The YAML files
+  in codecopsd_lib/configs/ are now dicts with the same values.
 - codecopsd_glue.py no longer reads CODECOPSD_SRC or CODECOPSD_STAGE_LOG.
   The bundled codecopsd_lib is always the code that runs. Stage lines are
   printed and are not appended to a file. load_video no longer sets

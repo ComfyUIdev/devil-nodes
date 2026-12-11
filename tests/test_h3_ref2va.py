@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
+import builtins
 import importlib.util
 import json
+import re
 import sys
 import types
 import unittest
@@ -14,18 +15,51 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# sha256 of the upstream CodecOPSD files vendored byte-for-byte
-# (Kiteretsu77/CodecOPSD main, comfyui/codecopsd_lib).
-UPSTREAM_SHA256 = {
-    "py/codecopsd/codecopsd_lib/codec_pruning/codec.py":
-        "298ee9a18d784a2ed57d6ebf999e4c4f305bf7aeaa8555e13da13dfecd2816c0",
-    "py/codecopsd/codecopsd_lib/configs/codec_pruning.yaml":
-        "da7c1b02ebee4b82775469d4976949dae9057b8680b4c6c233e882d5ba8c4c77",
-    "py/codecopsd/codecopsd_lib/configs/minimax_h3_ref2va.yaml":
-        "3a241e3fd1d324e0163d639b5b1427b4cbb814d91e2bbeb533941bc9a6801852",
-    "py/codecopsd/codecopsd_lib/configs/minimax_h3_image.yaml":
-        "905f0c072fd426d461f2710c28c7819776b423f28ab71fed4b689912b1c2234c",
+# Values from the CodecOPSD YAML files (yaml.safe_load), frozen after the
+# files were converted to dicts.
+CODEC_PRUNING = {
+    "token_px": 32,
+    "min_kept_tokens": 1,
+    "encode": {
+        "fps": 16,
+        "pix_fmt": "yuv444p",
+        "x264_params": "scenecut=0:bframes=0:ref=1:aq-mode=0",
+        "threads": "one per two 16-px macroblock rows",
+    },
+    "decide": {
+        "motion_scale": "sqrt(H * W / (480 * 640))",
+        "residual_scale": "sqrt(s0 / max(s0, min(H, W)))",
+    },
+    "kinds": {
+        "video": {
+            "preset": "ultrafast",
+            "crf": 33,
+            "gop": 250,
+            "motion_px": 5.0,
+            "residual": 1.0,
+            "residual_short_side": None,
+        },
+        "image": {
+            "preset": "superfast",
+            "crf": 35,
+            "gop": 1,
+            "motion_px": 4.0,
+            "residual": 1.5,
+            "residual_short_side": 1024,
+        },
+    },
+    "conditions": {
+        "motion_track": {"motion_px": 1.0, "residual": 0.5},
+        "bbox": {"motion_px": 1.0, "residual": 0.1},
+        "degradation": {"preset": "veryfast"},
+    },
+    "priority_drop": {"lam": 1.0, "video_default": 0.7, "select": "max"},
+    "vlm_drop": {"picture_threshold_scale": 0.25},
 }
+LINUX_X86_64_INSTALL = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/"
+    "codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl"
+)
 
 
 class _Rec:
@@ -248,15 +282,20 @@ class H3NodeTests(unittest.TestCase):
         self.assertEqual(calls[0][3], 0)
 
     def test_missing_codec_reader_raises_before_the_vendored_stack_loads(self):
-        def refuse_spec(name):
-            if name == "codecopsd_codec":
-                return None
-            raise AssertionError(name)
+        real_import = builtins.__import__
 
-        with patch.object(h3.importlib.util, "find_spec", refuse_spec), patch.object(h3.sys, "platform", "linux"):
+        def refuse_import(name, globals=None, locals=None, fromlist=(), level=0):
+            if name == "codecopsd_codec":
+                raise ImportError("no wheel")
+            return real_import(name, globals, locals, fromlist, level)
+
+        with patch("builtins.__import__", refuse_import), patch.object(h3.sys, "platform", "linux"):
             message = h3.codec_reader_problem()
             self.assertIn("codecopsd-codec", message)
             self.assertIn("not installed", message)
+            self.assertIn(LINUX_X86_64_INSTALL, message)
+            self.assertIn("aarch64", message)
+            self.assertIn("codecopsd_codec-0.1.0-cp310-abi3-linux_aarch64.whl", message)
             with patch.object(h3, "_classes", side_effect=AssertionError("vendored stack imported")):
                 with self.assertRaises(RuntimeError) as caught:
                     h3.DevilH3Ref2VAEncodeLoRA.execute(
@@ -270,8 +309,10 @@ class H3NodeTests(unittest.TestCase):
                         lora_name="None",
                         ref_images={"ref_image_1": object()},
                     )
-        self.assertIn("codecopsd-codec", str(caught.exception))
-        self.assertIn("not installed", str(caught.exception))
+        text = str(caught.exception)
+        self.assertIn("codecopsd-codec", text)
+        self.assertIn("not installed", text)
+        self.assertIn(LINUX_X86_64_INSTALL, text)
         with patch.object(h3.sys, "platform", "darwin"):
             mac = h3.codec_reader_problem()
         self.assertIn("codecopsd-codec", mac)
@@ -291,11 +332,46 @@ class H3NodeTests(unittest.TestCase):
         self.assertEqual(out.args[0], "base-model")
         self.assertEqual(calls[0][0], "encode")
 
-    def test_upstream_codec_and_yaml_hashes(self):
-        for relative, expected in UPSTREAM_SHA256.items():
-            path = ROOT / relative
-            digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            self.assertEqual(digest, expected, relative)
+    def test_config_dicts_match_the_released_yaml_values(self):
+        spec = importlib.util.spec_from_file_location(
+            "devil_codec_configs",
+            ROOT / "py" / "codecopsd" / "codecopsd_lib" / "configs" / "__init__.py",
+        )
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        self.assertEqual(module.load("codec_pruning"), CODEC_PRUNING)
+        ref = module.load("minimax_h3_ref2va")
+        self.assertEqual(ref["fps"], 24)
+        self.assertEqual(ref["vlm_video_fps"], 2.0)
+        self.assertEqual(ref["references"]["picture_short_edge"], [1024, 2048])
+        self.assertEqual(
+            ref["references"]["video_tiers"],
+            [[320, 184320], [480, 399360], [544, 522240], [576, 589824], [768, 1032192]],
+        )
+        self.assertEqual(ref["references"]["prune_kinds"], {"image": "image", "video": "video"})
+        self.assertEqual(ref["references"]["video_drop"], 0.7)
+        self.assertIs(ref["references"]["vlm_drop"], True)
+        self.assertEqual(ref["references"]["noise_t"], 0.999)
+        self.assertEqual(ref["audio"], "silent")
+        self.assertEqual(ref["default_num_frames"], 124)
+        image = module.load("minimax_h3_image")
+        self.assertEqual(image["references"]["prune_kind"], "image")
+        self.assertEqual(
+            image["sigmas"],
+            [1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0.0],
+        )
+        names = set(module.load.__code__.co_names)
+        self.assertIn("_CONFIGS", names)
+        self.assertNotIn("open", names)
+        self.assertNotIn("files", names)
+        self.assertNotIn("read_text", names)
+        with self.assertRaises(ValueError):
+            module.load("not_a_config")
+        config_dir = ROOT / "py" / "codecopsd" / "codecopsd_lib" / "configs"
+        self.assertEqual(list(config_dir.glob("*.yaml")), [])
+        self.assertEqual(list(config_dir.glob("*.yml")), [])
+
+    def test_upstream_notice_and_node_split(self):
         text = (ROOT / "py" / "codecopsd" / "ref2va_nodes.py").read_text(encoding="utf-8")
         self.assertNotIn("save_video", text)
         self.assertNotIn("FastSaveVideo", text)
@@ -304,6 +380,32 @@ class H3NodeTests(unittest.TestCase):
         self.assertIn("Wang", notice)
         self.assertIn("Blackburn-Matzen", notice)
         self.assertIn("research use only", notice.lower())
+        self.assertIn("PyAV", notice)
+        self.assertIn("comfyuidev.com in 2026", notice)
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn(LINUX_X86_64_INSTALL, readme)
+        self.assertIn("linux_aarch64", readme)
+        project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+        self.assertIn('version = "1.3.1"', project)
+        self.assertNotIn("codecopsd-codec @", project)
+        self.assertNotIn("pyyaml", project.lower())
+        self.assertIn('"av"', project)
+
+    def test_codecopsd_sources_omit_flagged_calls(self):
+        forbidden = ("subprocess", "os.system", "os.popen", "importlib", "os.environ", "getenv", "eval(", "exec(")
+        hits = []
+        root = ROOT / "py" / "codecopsd"
+        for path in root.rglob("*"):
+            if not path.is_file() or path.suffix not in {".py", ".md"} and path.name != "NOTICE":
+                continue
+            text = path.read_text(encoding="utf-8")
+            for token in forbidden:
+                if token in text:
+                    hits.append(f"{path.relative_to(ROOT)} contains {token}")
+        self.assertEqual(hits, [])
+        wheels = set(re.findall(r"codecopsd_codec-0\.1\.0-cp310-abi3-[A-Za-z0-9_]+\.whl", (ROOT / "py" / "h3_ref2va.py").read_text()))
+        codec = (ROOT / "py" / "codecopsd" / "codecopsd_lib" / "codec_pruning" / "codec.py").read_text(encoding="utf-8")
+        self.assertEqual(wheels, set(re.findall(r"codecopsd_codec-0\.1\.0-cp310-abi3-[A-Za-z0-9_]+\.whl", codec)))
 
     def test_example_workflow_uses_the_merged_node_and_core_save_video(self):
         path = ROOT / "example_workflows" / "devil_h3_anime_karate_turbo4.json"
