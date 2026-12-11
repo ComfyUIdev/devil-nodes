@@ -33,7 +33,7 @@ cd ComfyUI/custom_nodes
 git clone https://github.com/ComfyUIdev/devil-nodes
 ```
 
-The folder name ComfyUI loads is `devil-nodes`. No extra Python packages are required.
+The folder name ComfyUI loads is `devil-nodes`. Favorite, Workflow Helper, and Workflow Note need no extra Python packages. Devil H3 Ref2VA Encode + LoRA installs the packages listed under Requirements. The codec wheel is skipped on macOS.
 
 ## Favorite
 
@@ -144,11 +144,46 @@ The note JSON is stored on a hidden widget named `note`, so it comes back with t
 
 The card fills the node in the classic UI and in Nodes 2.0. It grows to fit and does not shrink on its own. The tile snaps to a short height when you switch to it. A grip at the bottom-right resizes the node; with the grip focused, the arrow keys resize it and Shift takes one-pixel steps.
 
+## Devil H3 Ref2VA Encode + LoRA (CodecOPSD)
+
+One node for ComfyUI's native MiniMax-H3 reference-to-video path. It applies the [CodecOPSD](https://github.com/Kiteretsu77/CodecOPSD) Ref2VA LoRA, then runs the CodecOPSD reference encode. In the official pack those are two nodes (`CodecOPSDLoRA` and `CodecOPSDRef2VAEncode`). This pack does not load that pack. The Ref2VA code it runs is vendored under `py/codecopsd/`.
+
+In the node menu, open **Devil Nodes/H3** and add **Devil H3 Ref2VA Encode + LoRA (CodecOPSD)**.
+
+The model goes in, the LoRA is applied, and the patched model comes out. The other sockets are the Ref2VA encode: positive conditioning and the audio-video latent. `None` on the LoRA list passes the model through without loading a file. Strength `0` still loads the selected file, at strength 0, the same way the CodecOPSD LoRA node does.
+
+| Input | What it does |
+| --- | --- |
+| `model` | Diffusion model. The LoRA is applied to this, and the patched model is the first output. |
+| `clip` | MiniMax-H3 text encoder. |
+| `vae` | Video VAE. Optional. Without it, references only condition the text encoder. |
+| `audio_vae` | Audio VAE. Optional. |
+| `prompt` | The reference-to-video prompt. |
+| `width`, `height`, `length` | Output size and frame count. Defaults 864 × 480, 124 frames at 24 fps. |
+| `codec_pruning` | `default`, `priority`, `threshold`, or `off`. |
+| `drop_rate` | Percent dropped, used when pruning is `priority`. |
+| `vlm_drop` | The text encoder reads only the kept tokens. Default on. |
+| `picture_size`, `video_size` | `Adjusted (CodecOPSD)`, `Official setting`, or `Exact input size`. |
+| `vlm_precision` | `bf16` (default) or `fp32`. |
+| `ref_images`, `ref_videos`, `ref_video_audios`, `ref_audios` | Reference pictures (up to 9), videos (up to 3), matching soundtracks, and standalone audio. |
+| `lora_name` | A file in the LoRAs folder, or `None`. Default `codecopsd_minimax_h3_ref2va.safetensors`. |
+| `strength` | LoRA strength, 0 to 2, default 1. |
+| `sage_attention` | Optional. Off by default. |
+
+Outputs: `MODEL`, `positive` (conditioning), `LATENT`.
+
+Codec pruning needs the `codecopsd-codec` wheel. devil-nodes installs it on Linux (x86_64 and aarch64) and Windows (AMD64). There is no macOS build. The node still appears in the menu without the wheel. A run with codec pruning on, and at least one reference picture or video, raises an error that names `codecopsd-codec` and says macOS is not supported. `codec_pruning` set to `off` does not need the wheel.
+
+The example graph is `example_workflows/devil_h3_anime_karate_turbo4.json`. It is the CodecOPSD anime-karate turbo4 workflow with the LoRA merged into this node. The save node is ComfyUI's **Save Video**. The other nodes are core ComfyUI nodes, including the native MiniMax-H3 loaders.
+
+CodecOPSD is research by Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Matheus Gadelha, and Zezhou Cheng: [On-Policy Codec Distillation for Efficient All-in-One Video Generation](https://arxiv.org/abs/2611.31184), [GitHub](https://github.com/Kiteretsu77/CodecOPSD). That code is research use only. Commercial use needs a license from the authors. `vlm.py`, `vae_encode.py`, and `h3_helpers.py` derive from GPL-3.0 ComfyUI. See `py/codecopsd/LICENSE` and `py/codecopsd/NOTICE`.
+
 ## Requirements
 
-- ComfyUI
-- Python 3.8 or newer
-- No extra Python packages. Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
+- ComfyUI with the native MiniMax-H3 Ref2VA nodes, for Devil H3 Ref2VA Encode + LoRA. Favorite, Workflow Helper, and Workflow Note do not need those nodes.
+- Python 3.10 or newer
+- Devil H3 Ref2VA Encode + LoRA uses `imageio-ffmpeg` 0.7.0, PyYAML, safetensors, and huggingface_hub. Codec pruning also uses `codecopsd-codec` on Linux and Windows. That wheel is not published for macOS.
+- Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
 
 ## Nodes in this pack
 
@@ -158,6 +193,7 @@ The card fills the node in the classic UI and in Nodes 2.0. It grows to fit and 
 | Workflow Helper | The browser, plus download routes on this ComfyUI | Shareable card: title, how-to, model downloads, pack checks, links |
 | Workflow Note | The browser, plus a read-only folder list on this ComfyUI | How-to card: title, subtitle, author, model links, pack checks |
 | Workflow Note Tile | The browser, same folder list | The same note as a compact tile |
+| Devil H3 Ref2VA Encode + LoRA (CodecOPSD) | This ComfyUI | CodecOPSD Ref2VA LoRA and reference encode in one node |
 
 More nodes can be added under `py/` without changing how Favorite is loaded. See the layout below.
 
@@ -170,6 +206,9 @@ devil-nodes/
   py/workflow_helper.py       Workflow Helper node (card JSON, no prompt)
   py/helper_download.py       download routes into known model folders
   py/workflow_note.py         Workflow Note and Workflow Note Tile
+  py/h3_ref2va.py             Devil H3 Ref2VA Encode + LoRA
+  py/codecopsd/               vendored CodecOPSD Ref2VA code (see NOTICE)
+  example_workflows/          Devil H3 anime-karate turbo4 graph
   web/favorite.js             Favorite
   web/favorite_anchor.js
   web/workflow_helper.js      Workflow Helper card
@@ -191,4 +230,6 @@ Issues: https://github.com/ComfyUIdev/devil-nodes/issues
 
 ## License
 
-[MIT](LICENSE)
+Devil Nodes is [MIT](LICENSE), except `py/codecopsd/`.
+
+That directory is CodecOPSD, Copyright (c) 2026 The CodecOPSD Authors (Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Matheus Gadelha, Zezhou Cheng). Research use only. Commercial use needs a license from the authors. See [py/codecopsd/LICENSE](py/codecopsd/LICENSE) and [py/codecopsd/NOTICE](py/codecopsd/NOTICE). `vlm.py`, `vae_encode.py`, and `h3_helpers.py` derive from ComfyUI, which is GPL-3.0.

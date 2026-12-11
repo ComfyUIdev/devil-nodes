@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.0 - 2026-12-11
+
+- Add Devil H3 Ref2VA Encode + LoRA (CodecOPSD), under Devil Nodes/H3. One node applies the CodecOPSD Ref2VA LoRA and runs the Ref2VA encode. Outputs are the patched model, the positive conditioning, and the latent. `None` in the LoRA list passes the model through.
+- The CodecOPSD Ref2VA code is vendored under `py/codecopsd/` (research use only; commercial use needs a license from the authors). `codec.py` and the YAML configs are unchanged. The codec reader is `codecopsd-codec` (Linux and Windows wheels; no macOS build). The node still registers without that wheel and raises when codec pruning runs.
+- Python requirement is 3.10 or newer. Dependencies add imageio-ffmpeg 0.7.0, PyYAML, safetensors, and huggingface_hub. The codec wheel is installed only on Linux x86_64, Linux aarch64, and Windows AMD64.
+- Example workflow: `example_workflows/devil_h3_anime_karate_turbo4.json`, the CodecOPSD turbo4 graph with the LoRA merged into this node and ComfyUI's Save Video left in place.
+
 ## 1.2.0 - 2026-11-27
 
 - Add Workflow Note and Workflow Note Tile. The note is saved in the workflow: title, subtitle, author, a Markdown how-to, model rows, pack rows, and links. Queueing a prompt does not run it.
