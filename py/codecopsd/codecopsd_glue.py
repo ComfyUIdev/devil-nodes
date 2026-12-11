@@ -6,14 +6,13 @@ the CodecOPSD app on the same reference pixels:
 - sizing: `MiniMaxH3CodecOPSDPipeline.normalize_references` (pictures keep their own short edge inside 1024-2048,
   videos go on the canvas of their output's tier, PIL LANCZOS, sides multiples of 32);
 - default drop: `inference/demo/settings.py` `video_drop_default` (area-linear, 66 % at 480p to 70 % at 768p);
-- codec pruning: `codecopsd.codec_pruning.submit_prune` itself, from the copy in codecopsd_lib/ (unchanged files of
-  src/codecopsd);
+- codec pruning: `codecopsd.codec_pruning.submit_prune` from the copy in codecopsd_lib/ (the x264 encode runs
+  in-process with PyAV; the token decision is the CodecOPSD one);
 - VLM masks: `pipelines/minimax_h3_ref2va/vlm_drop.py`, adapted to ComfyUI's vision blocks.
 
 The bundled codecopsd_lib/ is the codec pruning and settings this pack runs.
 """
 
-import importlib.util
 import json
 import math
 import os
@@ -32,10 +31,9 @@ from .codecopsd_lib.configs import load as load_config
 CODE_SOURCE = "codecopsd_lib/ (bundled)"
 
 HAS_WHEEL = sys.platform.startswith("linux") or sys.platform == "win32"  # the codec reader has wheels for these
-READER_MISSING = "the codec reader of codec pruning (package codecopsd-codec) is not installed"
 NO_WHEEL = (
     "codec pruning needs the codec reader (package codecopsd-codec), built for Linux and Windows only; "
-    "macOS is not supported yet"
+    "macOS is not supported yet."
 )
 
 
@@ -43,11 +41,10 @@ def reader_problem():
     """None when codec pruning can run on this machine, else why not (logged at start, raised at Run)."""
     if not HAS_WHEEL:
         return NO_WHEEL
-    if importlib.util.find_spec("codecopsd_codec") is None:
-        return (
-            f"{READER_MISSING}. devil-nodes installs that package on Linux and Windows. "
-            "Reinstall devil-nodes there so the dependency is present. There is no macOS build."
-        )
+    try:
+        import codecopsd_codec  # the H.264 reader; installed separately, not a PyPI dependency
+    except ImportError:
+        return gazer.codec_reader_install_message()
     return None
 
 

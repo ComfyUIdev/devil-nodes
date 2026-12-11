@@ -20,11 +20,9 @@ threshold decision itself when it already drops more), and the student's text en
 """
 
 import os
-import subprocess
 import tempfile
 from typing import NamedTuple
 
-import imageio_ffmpeg
 import numpy as np
 import torch
 
@@ -45,6 +43,30 @@ DECODE_THREADS = min(8, os.cpu_count() or 1)
 PRIORITY_DROP = _CONFIG["priority_drop"]["video_default"]
 PRIORITY_SELECT = _CONFIG["priority_drop"].get("select", "exact")  # "max": drop = max(threshold drop, share)
 VLM_PICTURE_SCALE = _CONFIG["vlm_drop"]["picture_threshold_scale"]
+
+# Plain-text install lines. The wheel is not a PyPI package and is not a dependency of this pack.
+_WHEEL_LINUX_X86_64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/"
+    "codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl"
+)
+_WHEEL_LINUX_AARCH64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/"
+    "codecopsd_codec-0.1.0-cp310-abi3-linux_aarch64.whl"
+)
+_WHEEL_WINDOWS_AMD64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.1/"
+    "codecopsd_codec-0.1.0-cp310-abi3-win_amd64.whl"
+)
+
+
+def codec_reader_install_message():
+    """Raised when codec pruning runs and the codecopsd-codec wheel is not installed."""
+    return (
+        "the codec reader of codec pruning (package codecopsd-codec) is not installed.\n"
+        f"{_WHEEL_LINUX_X86_64}\n"
+        f"Linux aarch64: {_WHEEL_LINUX_AARCH64}\n"
+        f"Windows AMD64: {_WHEEL_WINDOWS_AMD64}"
+    )
 
 
 class PruneMasks(NamedTuple):
@@ -152,31 +174,72 @@ def submit_prune(executor, condition, kind="video", grid=MINIMAX_H3, drop=None, 
     return executor.submit(_prune, rgb, "image" if condition.ndim == 3 else kind, grid, drop, vlm, copied, overrides)
 
 
+def _x264_threads(height):
+    """One thread per two 16-px macroblock rows: x264's own choice on a machine with many CPUs."""
+    return max(1, (height + 15) // 16 // 2)
+
+
+def _write_condition_mp4(rgb, cfg, path):
+    """uint8 RGB frames [T, H, W, 3] -> H.264 mp4 at ``path``.
+
+    Same settings as the imageio-ffmpeg 0.7.0 command this replaced: preset, crf, gop, fps, yuv444p, and
+    ``scenecut=0:bframes=0:ref=1:aq-mode=0``. The thread count is ``_x264_threads``. Sliced threads stay off and
+    lookahead uses one thread, which is what that ffmpeg command's libx264 uses with ``-threads``.
+    """
+    import av
+
+    count, height, width, _ = rgb.shape
+    gop = int(cfg["gop"])
+    threads = _x264_threads(height)
+    encode = _CONFIG["encode"]
+    params = (
+        f"keyint={gop}:min-keyint={gop}:{encode['x264_params']}"
+        f":threads={threads}:sliced-threads=0:lookahead-threads=1"
+    )
+    container = av.open(path, mode="w")
+    try:
+        stream = container.add_stream("libx264", rate=int(FPS))
+        stream.width = width
+        stream.height = height
+        stream.pix_fmt = encode["pix_fmt"]
+        stream.thread_count = threads
+        stream.codec_context.gop_size = gop
+        stream.codec_context.max_b_frames = 0
+        stream.options = {
+            "preset": str(cfg["preset"]),
+            "crf": str(cfg["crf"]),
+            "threads": str(threads),
+            "x264-params": params,
+        }
+        frames = np.ascontiguousarray(rgb)
+        for index in range(count):
+            frame = av.VideoFrame.from_ndarray(frames[index], format="rgb24")
+            frame = frame.reformat(format=encode["pix_fmt"])
+            frame.pts = index
+            for packet in stream.encode(frame):
+                container.mux(packet)
+        for packet in stream.encode(None):
+            container.mux(packet)
+    finally:
+        container.close()
+
+
 def _signals(rgb, cfg, grid, token_px=32):
     """Host uint8 frames [T, H, W, 3] -> per token (`token_px` x `token_px` pixels, 32 or 16): largest motion (pixels)
     and mean |luma residual|, float32 [T', H / token_px, W / token_px] each, from one x264 encode with the settings
     `cfg`."""
     try:
-        from codecopsd_codec import read  # the H.264 reader, a dependency of this package (pyproject.toml)
-    except ImportError as e:
-        raise ImportError("the H.264 reader of codec pruning (package codecopsd-codec) is missing: "
-                          "reinstall with `pip install -e .`") from e
+        import codecopsd_codec  # the H.264 reader; installed separately, not a PyPI dependency
+    except ImportError as exc:
+        raise ImportError(codec_reader_install_message()) from exc
+    read = codecopsd_codec.read
 
     t, h, w, _ = rgb.shape
-    encode, gop = _CONFIG["encode"], cfg["gop"]
-    # a closed file in a temporary folder, not an open NamedTemporaryFile: Windows does not let ffmpeg write a file
+    # a closed file in a temporary folder, not an open NamedTemporaryFile: Windows does not let the muxer write a file
     # that is still open
     with tempfile.TemporaryDirectory() as tmp:
         path = os.path.join(tmp, "condition.mp4")
-        # x264's thread count changes its decisions: pin it to x264's own choice on a machine with many CPUs (one
-        # thread per two macroblock rows), which the students were trained with.
-        subprocess.run(
-            [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-v", "error", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s",
-             f"{w}x{h}", "-r", str(FPS), "-i", "-", "-an", "-c:v", "libx264", "-preset", cfg["preset"], "-crf",
-             str(cfg["crf"]), "-g", str(gop), "-threads", str(max(1, (h + 15) // 16 // 2)), "-pix_fmt", encode["pix_fmt"],
-             "-x264-params", f"keyint={gop}:min-keyint={gop}:{encode['x264_params']}", path],
-            input=memoryview(rgb.numpy()).cast("B"), check=True,
-        )
+        _write_condition_mp4(rgb.numpy(), cfg, path)
         signals = read(path, t, h, w, DECODE_THREADS)
 
     # per 16 x 16 macroblock -> per token: n x n macroblocks (n = token_px / 16), the most of the frames of a token frame

@@ -126,7 +126,7 @@ class CodecOPSDRef2VAEncode(io.ComfyNode):
         gaze = codec_pruning != "off" and len(refs) > 0
         problem = glue.reader_problem() if gaze else None
         if problem:
-            raise RuntimeError(f"CodecOPSD: {problem}.")
+            raise RuntimeError(f"CodecOPSD: {problem}")
         drop, overrides = None, None
         if codec_pruning == "default":
             drop = glue.video_drop_default(height, width)

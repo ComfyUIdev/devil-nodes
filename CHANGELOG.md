@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 - 2026-12-11
+
+- Devil H3 Ref2VA Encode + LoRA no longer depends on a GitHub wheel URL. `codecopsd-codec` stays a separate install. The missing-wheel error prints `pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl` and mentions the Linux aarch64 and Windows AMD64 wheels. The node still registers without the wheel. macOS is still unsupported for codec pruning.
+- The condition re-encode runs in-process with PyAV (`av`) and libx264, using the same preset, crf, gop, fps, pixel format, and x264 parameters as the 1.3.0 ffmpeg command, including one thread per two macroblock rows. `imageio-ffmpeg` 0.7.0 remains for reference-video decode. PyYAML is no longer a dependency. The codec pruning settings are Python dicts with the same values as the YAML files.
+
 ## 1.3.0 - 2026-12-11
 
 - Add Devil H3 Ref2VA Encode + LoRA (CodecOPSD), under Devil Nodes/H3. One node applies the CodecOPSD Ref2VA LoRA and runs the Ref2VA encode. Outputs are the patched model, the positive conditioning, and the latent. `None` in the LoRA list passes the model through.

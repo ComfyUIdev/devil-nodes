@@ -172,7 +172,25 @@ The model goes in, the LoRA is applied, and the patched model comes out. The oth
 
 Outputs: `MODEL`, `positive` (conditioning), `LATENT`.
 
-Codec pruning needs the `codecopsd-codec` wheel. devil-nodes installs it on Linux (x86_64 and aarch64) and Windows (AMD64). There is no macOS build. The node still appears in the menu without the wheel. A run with codec pruning on, and at least one reference picture or video, raises an error that names `codecopsd-codec` and says macOS is not supported. `codec_pruning` set to `off` does not need the wheel.
+Codec pruning needs the `codecopsd-codec` wheel. It is not on PyPI, and devil-nodes does not install it. On Linux x86_64:
+
+```
+pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl
+```
+
+Linux aarch64:
+
+```
+pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/codecopsd_codec-0.1.0-cp310-abi3-linux_aarch64.whl
+```
+
+Windows AMD64:
+
+```
+pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.1/codecopsd_codec-0.1.0-cp310-abi3-win_amd64.whl
+```
+
+There is no macOS build. The node still appears in the menu without the wheel. A run with codec pruning on, and at least one reference picture or video, raises an error that prints the Linux x86_64 install command and mentions aarch64. macOS says it is not supported. `codec_pruning` set to `off` does not need the wheel.
 
 The example graph is `example_workflows/devil_h3_anime_karate_turbo4.json`. It is the CodecOPSD anime-karate turbo4 workflow with the LoRA merged into this node. The save node is ComfyUI's **Save Video**. The other nodes are core ComfyUI nodes, including the native MiniMax-H3 loaders.
 
@@ -182,7 +200,7 @@ CodecOPSD is research by Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Mat
 
 - ComfyUI with the native MiniMax-H3 Ref2VA nodes, for Devil H3 Ref2VA Encode + LoRA. Favorite, Workflow Helper, and Workflow Note do not need those nodes.
 - Python 3.10 or newer
-- Devil H3 Ref2VA Encode + LoRA uses `imageio-ffmpeg` 0.7.0, PyYAML, safetensors, and huggingface_hub. Codec pruning also uses `codecopsd-codec` on Linux and Windows. That wheel is not published for macOS.
+- Devil H3 Ref2VA Encode + LoRA uses `av` (PyAV), `imageio-ffmpeg` 0.7.0, safetensors, and huggingface_hub. Codec pruning also needs the `codecopsd-codec` wheel. The install command is in the node section above. That wheel is not published for macOS.
 - Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
 
 ## Nodes in this pack

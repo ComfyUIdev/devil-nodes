@@ -7,12 +7,12 @@ without loading a LoRA.
 
 The node registers even when ``codecopsd-codec`` is not installed. Codec
 pruning raises at run time on macOS and on any machine without that wheel.
-The wheel exists for Linux and Windows only.
+The wheel exists for Linux and Windows only. The error includes the install
+command. ``codec_pruning`` set to ``off`` does not need the wheel.
 """
 
 from __future__ import annotations
 
-import importlib.util
 import sys
 
 from comfy_api.latest import ComfyExtension, io
@@ -31,12 +31,27 @@ VLM_PRECISION = ["bf16", "fp32"]
 
 _NO_WHEEL = (
     "codec pruning needs the codec reader (package codecopsd-codec), built for Linux and Windows only; "
-    "macOS is not supported yet"
+    "macOS is not supported yet."
+)
+# Same lines as codec_reader_install_message() in codec.py. Kept here so registration
+# and this check do not import the vendored stack.
+_WHEEL_LINUX_X86_64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/"
+    "codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl"
+)
+_WHEEL_LINUX_AARCH64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/"
+    "codecopsd_codec-0.1.0-cp310-abi3-linux_aarch64.whl"
+)
+_WHEEL_WINDOWS_AMD64 = (
+    "pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.1/"
+    "codecopsd_codec-0.1.0-cp310-abi3-win_amd64.whl"
 )
 _NOT_INSTALLED = (
-    "the codec reader of codec pruning (package codecopsd-codec) is not installed. "
-    "devil-nodes installs that package on Linux and Windows. "
-    "Reinstall devil-nodes there so the dependency is present. There is no macOS build."
+    "the codec reader of codec pruning (package codecopsd-codec) is not installed.\n"
+    f"{_WHEEL_LINUX_X86_64}\n"
+    f"Linux aarch64: {_WHEEL_LINUX_AARCH64}\n"
+    f"Windows AMD64: {_WHEEL_WINDOWS_AMD64}"
 )
 
 
@@ -44,7 +59,9 @@ def codec_reader_problem():
     """Why codec pruning cannot run, or None when the reader can be imported."""
     if not (sys.platform.startswith("linux") or sys.platform == "win32"):
         return _NO_WHEEL
-    if importlib.util.find_spec("codecopsd_codec") is None:
+    try:
+        import codecopsd_codec  # the H.264 reader; installed separately, not a PyPI dependency
+    except ImportError:
         return _NOT_INSTALLED
     return None
 
@@ -97,7 +114,7 @@ def _classes():
             raise RuntimeError(f"CodecOPSD: {problem}.") from exc
         raise RuntimeError(
             "Devil H3 Ref2VA could not load the vendored CodecOPSD code "
-            f"({exc}). Install devil-nodes' dependencies (imageio-ffmpeg, PyYAML, safetensors) "
+            f"({exc}). Install devil-nodes' dependencies (av, imageio-ffmpeg, safetensors) "
             "and restart ComfyUI."
         ) from exc
     return CodecOPSDLoRA, CodecOPSDRef2VAEncode
@@ -121,7 +138,8 @@ class DevilH3Ref2VAEncodeLoRA(io.ComfyNode):
                 "MiniMax-H3 Ref2VA encode and the CodecOPSD LoRA in one node. "
                 "The LoRA is applied to the model first. None skips it. "
                 "The positive conditioning and the latent match CodecOPSD Ref2VA Encode. "
-                "Codec pruning needs codecopsd-codec (Linux and Windows; no macOS build)."
+                "Codec pruning needs the codecopsd-codec wheel (Linux and Windows; no macOS build). "
+                "Without it, Run prints the pip install command."
             ),
             search_aliases=[
                 "codecopsd",
@@ -321,7 +339,7 @@ class DevilH3Ref2VAEncodeLoRA(io.ComfyNode):
         if _needs_reader(codec_pruning, ref_images, ref_videos):
             problem = codec_reader_problem()
             if problem:
-                raise RuntimeError(f"CodecOPSD: {problem}.")
+                raise RuntimeError(f"CodecOPSD: {problem}")
         lora_cls, encode_cls = _classes()
         patched = model
         if _lora_requested(lora_name):
