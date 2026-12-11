@@ -718,7 +718,7 @@ def scanner_needles():
 class ShippedFileTests(unittest.TestCase):
     def test_shipped_source_avoids_scanner_substrings(self):
         needles = scanner_needles()
-        paths = [ROOT / "__init__.py", *sorted((ROOT / "py").glob("*.py")), *sorted((ROOT / "web").glob("*.js"))]
+        paths = [ROOT / "__init__.py", *sorted((ROOT / "py").rglob("*.py")), *sorted((ROOT / "web").glob("*.js"))]
         self.assertGreaterEqual(len(paths), 4)
         for path in paths:
             text = path.read_text(encoding="utf-8")
@@ -734,12 +734,13 @@ class ShippedFileTests(unittest.TestCase):
             self.assertNotIn(html, text, path.name)
             self.assertNotIn("insert" + "AdjacentHTML", text, path.name)
 
-    def test_version_is_1_2_0(self):
+    def test_version_is_1_3_0(self):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.2.0"', text)
+        self.assertIn('version = "1.3.0"', text)
         self.assertIn("Favorite", text)
         self.assertIn("Workflow Helper", text)
         self.assertIn("Workflow Note", text)
+        self.assertIn("Devil H3 Ref2VA Encode + LoRA (CodecOPSD)", text)
 
     def test_images_are_still_the_tracked_pngs(self):
         self.assertTrue((ROOT / "icon.png").is_file())

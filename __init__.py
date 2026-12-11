@@ -41,8 +41,17 @@ try:
 except Exception as exc:
     print(f"[devil-nodes] Workflow Note paths were not registered: {exc}")
 
+
+async def comfy_entrypoint():
+    """V3 nodes. Favorite, Workflow Helper, and Workflow Note stay on the classic mappings."""
+    from .py.h3_ref2va import comfy_entrypoint as h3_entrypoint
+
+    return await h3_entrypoint()
+
+
 __all__ = [
     "NODE_CLASS_MAPPINGS",
     "NODE_DISPLAY_NAME_MAPPINGS",
     "WEB_DIRECTORY",
+    "comfy_entrypoint",
 ]

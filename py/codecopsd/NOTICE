@@ -1,0 +1,42 @@
+CodecOPSD
+Copyright (c) 2026 The CodecOPSD Authors. All rights reserved.
+
+This directory is CodecOPSD code by Boyang Wang, Kevin Blackburn-Matzen,
+Oindrila Saha, Matheus Gadelha, and Zezhou Cheng, from the paper
+"On-Policy Codec Distillation for Efficient All-in-One Video Generation"
+(arXiv 2611.31184).
+
+Source: https://github.com/Kiteretsu77/CodecOPSD
+
+It is released for research use only. Commercial use of this subpackage,
+or of a work derived from it, needs a license from the authors. The terms
+are in LICENSE in this directory. The rest of devil-nodes is MIT and does
+not relicense this directory.
+
+vlm.py, vae_encode.py, and h3_helpers.py derive from ComfyUI v0.47.0,
+which is GPL-3.0 (https://github.com/comfyanonymous/ComfyUI/blob/master/LICENSE).
+Each of those files keeps the ComfyUI copyright notice from the CodecOPSD
+copy. codecopsd-codec, the H.264 reader those files call when codec pruning
+runs, is a separate package under the LGPL-2.1-or-later terms shipped
+inside that wheel.
+
+What devil-nodes changed
+- codec_pruning/codec.py and the YAML files in codecopsd_lib/configs/ are
+  byte-identical to Kiteretsu77/CodecOPSD main (tree recorded in the unit
+  test). They were not edited.
+- codecopsd_glue.py no longer reads CODECOPSD_SRC or CODECOPSD_STAGE_LOG.
+  The bundled codecopsd_lib is always the code that runs. Stage lines are
+  printed and are not appended to a file. load_video no longer sets
+  IMAGEIO_FFMPEG_NO_PREVENT_SIGINT; the ffmpeg command and the frames are
+  the same, and imageio-ffmpeg keeps its own process setup.
+  reader_problem() names codecopsd-codec and no longer points at a
+  requirements.txt file this pack does not ship.
+- patch.py no longer reads CODECOPSD_TIMING. The per-call timing sync stays
+  on, which is the upstream default.
+- ref2va_nodes.py is the Ref2VA portion of comfyui/nodes.py. FastSaveVideo,
+  the save_video import, and the CodecOPSD extension entry are not included.
+  The classes CodecOPSDRef2VAEncode and CodecOPSDLoRA are not registered.
+  Devil H3 Ref2VA Encode + LoRA calls their execute methods.
+- Not vendored: image_patch.py, image_nodes.py, save_video.py, run.py,
+  api_workflows, and the H3-Image nodes.
+- py/h3_ref2va.py is devil-nodes code. It is the one registered node.
