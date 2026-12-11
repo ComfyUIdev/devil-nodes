@@ -5,10 +5,12 @@ LoRA, then runs the CodecOPSD reference encode. Both steps are the vendored
 CodecOPSD classes in ``py/codecopsd``. ``None`` passes the model through
 without loading a LoRA.
 
-The node registers even when ``codecopsd-codec`` is not installed. Codec
-pruning raises at run time on macOS and on any machine without that wheel.
-The wheel exists for Linux and Windows only. The error includes the install
-command. ``codec_pruning`` set to ``off`` does not need the wheel.
+The pack lists this class in ``NODE_CLASS_MAPPINGS`` under ``NODE_ID``.
+Importing this module does not import ``codecopsd-codec``, so the node
+stays in the menu before that wheel is installed. Codec pruning raises at
+run time on macOS and on any machine without the wheel. The wheel exists
+for Linux and Windows only. The error includes the install command.
+``codec_pruning`` set to ``off`` does not need the wheel.
 """
 
 from __future__ import annotations
@@ -375,7 +377,12 @@ class DevilH3Extension(ComfyExtension):
 
 
 async def comfy_entrypoint():
-    print("[devil-nodes] Devil H3 Ref2VA Encode + LoRA ready", flush=True)
+    """V3 extension list for this module.
+
+    The pack does not export this. ComfyUI calls an entry point only when
+    the custom node has no ``NODE_CLASS_MAPPINGS``, and the pack registers
+    ``DevilH3Ref2VAEncodeLoRA`` in that dict.
+    """
     return DevilH3Extension()
 
 

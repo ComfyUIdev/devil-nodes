@@ -4,6 +4,12 @@ Add a node by dropping a module in ``py/`` that exports
 ``NODE_CLASS_MAPPINGS`` and ``NODE_DISPLAY_NAME_MAPPINGS``, then merging
 it here. Frontend scripts go in ``web/`` and load because of
 ``WEB_DIRECTORY``.
+
+Every node registers through those mappings. ComfyUI's loader
+(``nodes.py`` ``load_custom_node``) takes that dict and does not call a
+V3 entry point when the dict is present. A V3 ``io.ComfyNode`` is a valid
+value: the key is the schema node id, and ``server.node_info`` reads the
+menu title from the schema.
 """
 
 from .py.favorite import NODE_CLASS_MAPPINGS as _FAVORITE_CLASS_MAPPINGS
@@ -24,6 +30,22 @@ NODE_DISPLAY_NAME_MAPPINGS.update(_FAVORITE_DISPLAY_NAME_MAPPINGS)
 NODE_DISPLAY_NAME_MAPPINGS.update(_HELPER_DISPLAY_NAME_MAPPINGS)
 NODE_DISPLAY_NAME_MAPPINGS.update(_NOTE_DISPLAY_NAME_MAPPINGS)
 
+# Devil H3 is a V3 io.ComfyNode. It joins the same dict so ComfyUI lists it
+# with Favorite, Workflow Helper, and Workflow Note. The import stays after
+# those merges: a missing codec reader, or any other Ref2VA import error,
+# must not drop the nodes above. The codec reader itself is imported only
+# when a run needs codec pruning (see py/h3_ref2va.py).
+try:
+    from .py.h3_ref2va import DISPLAY_NAME as _H3_DISPLAY_NAME
+    from .py.h3_ref2va import NODE_ID as _H3_NODE_ID
+    from .py.h3_ref2va import DevilH3Ref2VAEncodeLoRA as _H3_NODE
+except Exception as exc:
+    print(f"[devil-nodes] Devil H3 Ref2VA Encode + LoRA was not registered: {exc}", flush=True)
+else:
+    NODE_CLASS_MAPPINGS[_H3_NODE_ID] = _H3_NODE
+    NODE_DISPLAY_NAME_MAPPINGS[_H3_NODE_ID] = _H3_DISPLAY_NAME
+    print("[devil-nodes] Devil H3 Ref2VA Encode + LoRA ready", flush=True)
+
 # Every .js file under this directory is served to the ComfyUI frontend.
 WEB_DIRECTORY = "./web"
 
@@ -42,16 +64,8 @@ except Exception as exc:
     print(f"[devil-nodes] Workflow Note paths were not registered: {exc}")
 
 
-async def comfy_entrypoint():
-    """V3 nodes. Favorite, Workflow Helper, and Workflow Note stay on the classic mappings."""
-    from .py.h3_ref2va import comfy_entrypoint as h3_entrypoint
-
-    return await h3_entrypoint()
-
-
 __all__ = [
     "NODE_CLASS_MAPPINGS",
     "NODE_DISPLAY_NAME_MAPPINGS",
     "WEB_DIRECTORY",
-    "comfy_entrypoint",
 ]

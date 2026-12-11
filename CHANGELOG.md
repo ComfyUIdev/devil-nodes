@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.2 - 2026-12-11
+
+- Devil H3 Ref2VA Encode + LoRA is registered in `NODE_CLASS_MAPPINGS` with Favorite, Workflow Helper, and Workflow Note. ComfyUI calls a V3 entry point only when that dict is missing, so on 1.3.1 the node never appeared. The class stays a V3 `io.ComfyNode`; the mapping key is the schema node id `DevilH3Ref2VAEncodeLoRA`, and ComfyUI reads the menu title from the schema. If the Ref2VA import fails, the other nodes still load and the log prints one `[devil-nodes]` line. The codec reader is still imported only when a run needs codec pruning, and a missing wheel still raises with the pip install command.
+
 ## 1.3.1 - 2026-12-11
 
 - Devil H3 Ref2VA Encode + LoRA no longer depends on a GitHub wheel URL. `codecopsd-codec` stays a separate install. The missing-wheel error prints `pip install https://github.com/Kiteretsu77/CodecOPSD/releases/download/v0.1.0/codecopsd_codec-0.1.0-cp310-abi3-linux_x86_64.whl` and mentions the Linux aarch64 and Windows AMD64 wheels. The node still registers without the wheel. macOS is still unsupported for codec pruning.

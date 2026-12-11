@@ -1,6 +1,6 @@
 [project]
 name = "devil-nodes"
-version = "1.3.1"
+version = "1.3.2"
 description = "ComfyUI nodes by comfyuidev.com. Favorite jumps to a saved canvas anchor. Workflow Helper is a shareable workflow card with a Markdown how-to, model downloads, and pack checks. Workflow Note is a guide card with banner and tile layouts. Devil H3 Ref2VA Encode + LoRA (CodecOPSD) applies the CodecOPSD Ref2VA LoRA and encodes MiniMax-H3 references in one node."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
