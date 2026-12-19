@@ -423,7 +423,7 @@ class H3NodeTests(unittest.TestCase):
         self.assertIn(LINUX_X86_64_INSTALL, readme)
         self.assertIn("linux_aarch64", readme)
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.3.2"', project)
+        self.assertIn('version = "1.3.3"', project)
         self.assertNotIn("codecopsd-codec @", project)
         self.assertNotIn("pyyaml", project.lower())
         self.assertIn('"av"', project)
