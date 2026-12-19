@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3 - 2026-12-19
+
+- Fresh patch release carrying the 1.3.2 `NODE_CLASS_MAPPINGS` registration fix for Devil H3 Ref2VA Encode + LoRA (CodecOPSD).
+
 ## 1.3.2 - 2026-12-11
 
 - Devil H3 Ref2VA Encode + LoRA is registered in `NODE_CLASS_MAPPINGS` with Favorite, Workflow Helper, and Workflow Note. ComfyUI calls a V3 entry point only when that dict is missing, so on 1.3.1 the node never appeared. The class stays a V3 `io.ComfyNode`; the mapping key is the schema node id `DevilH3Ref2VAEncodeLoRA`, and ComfyUI reads the menu title from the schema. If the Ref2VA import fails, the other nodes still load and the log prints one `[devil-nodes]` line. The codec reader is still imported only when a run needs codec pruning, and a missing wheel still raises with the pip install command.
