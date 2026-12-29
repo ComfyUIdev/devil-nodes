@@ -46,6 +46,20 @@ else:
     NODE_DISPLAY_NAME_MAPPINGS[_H3_NODE_ID] = _H3_DISPLAY_NAME
     print("[devil-nodes] Devil H3 Ref2VA Encode + LoRA ready", flush=True)
 
+# Devil MAGI-2 Preview Sampler is a classic node. It joins the same dict.
+# The import stays after the merges above so a failure here cannot drop
+# Favorite, Workflow Helper, Workflow Note, or the H3 node.
+try:
+    from .py.magi2_preview import DISPLAY_NAME as _MAGI2_DISPLAY_NAME
+    from .py.magi2_preview import NODE_ID as _MAGI2_NODE_ID
+    from .py.magi2_preview import DevilMAGI2PreviewSampler as _MAGI2_NODE
+except Exception as exc:
+    print(f"[devil-nodes] Devil MAGI-2 Preview Sampler was not registered: {exc}", flush=True)
+else:
+    NODE_CLASS_MAPPINGS[_MAGI2_NODE_ID] = _MAGI2_NODE
+    NODE_DISPLAY_NAME_MAPPINGS[_MAGI2_NODE_ID] = _MAGI2_DISPLAY_NAME
+    print("[devil-nodes] Devil MAGI-2 Preview Sampler ready", flush=True)
+
 # Every .js file under this directory is served to the ComfyUI frontend.
 WEB_DIRECTORY = "./web"
 

@@ -423,7 +423,7 @@ class H3NodeTests(unittest.TestCase):
         self.assertIn(LINUX_X86_64_INSTALL, readme)
         self.assertIn("linux_aarch64", readme)
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.3.3"', project)
+        self.assertIn('version = "1.4.0"', project)
         self.assertNotIn("codecopsd-codec @", project)
         self.assertNotIn("pyyaml", project.lower())
         self.assertIn('"av"', project)
@@ -509,6 +509,7 @@ class H3NodeTests(unittest.TestCase):
                 "WorkflowNote",
                 "WorkflowNoteTile",
                 "DevilH3Ref2VAEncodeLoRA",
+                "DevilMAGI2PreviewSampler",
             },
         )
         # Favorite is a frontend node. A Python class under that id would hide it.
@@ -543,7 +544,7 @@ class H3NodeTests(unittest.TestCase):
                 module = _load_pack("devil_nodes_ref2va_import_fails")
         self.assertEqual(
             set(module.NODE_CLASS_MAPPINGS),
-            {"WorkflowHelper", "WorkflowNote", "WorkflowNoteTile"},
+            {"WorkflowHelper", "WorkflowNote", "WorkflowNoteTile", "DevilMAGI2PreviewSampler"},
         )
         self.assertNotIn("DevilH3Ref2VAEncodeLoRA", module.NODE_CLASS_MAPPINGS)
         self.assertEqual(module.NODE_DISPLAY_NAME_MAPPINGS["WorkflowHelper"], "Workflow Helper")
