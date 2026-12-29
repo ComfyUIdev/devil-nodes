@@ -8,6 +8,8 @@ ComfyUI nodes by [ComfyUIdev](https://github.com/ComfyUIdev).
 
 **Workflow Note** is a how-to card for the same kind of sharing, with a subtitle, an author line, and an optional accent color. Model rows open their download link in a new tab. Workflow Helper is still the node that downloads into a models folder. Card, banner, and info tile are three ways to show the note.
 
+**Devil MAGI-2 Preview Sampler** wraps a core SAMPLER so MAGI-2 sampling can show a live step preview.
+
 Favorite is frontend-only. It has no inputs, no outputs, and it does not run. Workflow Helper's download buttons talk to this ComfyUI in the background. Workflow Note only reads the model folders this ComfyUI already has configured.
 
 ![Devil Nodes](banner.png)
@@ -196,9 +198,22 @@ The example graph is `example_workflows/devil_h3_anime_karate_turbo4.json`. It i
 
 CodecOPSD is research by Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Matheus Gadelha, and Zezhou Cheng: [On-Policy Codec Distillation for Efficient All-in-One Video Generation](https://arxiv.org/abs/2611.31184), [GitHub](https://github.com/Kiteretsu77/CodecOPSD). That code is research use only. Commercial use needs a license from the authors. `vlm.py`, `vae_encode.py`, and `h3_helpers.py` derive from GPL-3.0 ComfyUI. See `py/codecopsd/LICENSE` and `py/codecopsd/NOTICE`.
 
+## Devil MAGI-2 Preview Sampler
+
+MAGI-2 Sampler in [alisson-anjos/MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) accepts an optional core SAMPLER, but that path does not show a live preview. This node wraps the SAMPLER and draws one.
+
+Wiring: **KSamplerSelect** → **Devil MAGI-2 Preview Sampler** → MAGI-2 Sampler **SAMPLER** input.
+
+In the node menu, open **Devil Nodes/MAGI-2** and add **Devil MAGI-2 Preview Sampler**.
+
+Install madebyollin `taew2_2.safetensors` from [madebyollin/taehv](https://github.com/madebyollin/taehv) into `models/vae_approx`. Auto preview uses that tiny VAE when the file is present, otherwise Wan 2.2 Latent2RGB. Previews stay on even if ComfyUI was started without `--preview-method`.
+
+This node requires the alisson-anjos MAGI-2-ComfyUI pack. It does not import that pack.
+
 ## Requirements
 
 - ComfyUI with the native MiniMax-H3 Ref2VA nodes, for Devil H3 Ref2VA Encode + LoRA. Favorite, Workflow Helper, and Workflow Note do not need those nodes.
+- [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) for Devil MAGI-2 Preview Sampler. Put madebyollin `taew2_2.safetensors` in `models/vae_approx` for Tiny VAE previews.
 - Python 3.10 or newer
 - Devil H3 Ref2VA Encode + LoRA uses `av` (PyAV), `imageio-ffmpeg` 0.7.0, safetensors, and huggingface_hub. Codec pruning also needs the `codecopsd-codec` wheel. The install command is in the node section above. That wheel is not published for macOS.
 - Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
@@ -212,6 +227,7 @@ CodecOPSD is research by Boyang Wang, Kevin Blackburn-Matzen, Oindrila Saha, Mat
 | Workflow Note | The browser, plus a read-only folder list on this ComfyUI | How-to card: title, subtitle, author, model links, pack checks |
 | Workflow Note Tile | The browser, same folder list | The same note as a compact tile |
 | Devil H3 Ref2VA Encode + LoRA (CodecOPSD) | This ComfyUI | CodecOPSD Ref2VA LoRA and reference encode in one node |
+| Devil MAGI-2 Preview Sampler | This ComfyUI | Wraps a core SAMPLER so MAGI-2 sampling shows a live step preview |
 
 More nodes can be added under `py/` without changing how Favorite is loaded. See the layout below.
 
@@ -225,6 +241,7 @@ devil-nodes/
   py/helper_download.py       download routes into known model folders
   py/workflow_note.py         Workflow Note and Workflow Note Tile
   py/h3_ref2va.py             Devil H3 Ref2VA Encode + LoRA
+  py/magi2_preview.py         Devil MAGI-2 Preview Sampler
   py/codecopsd/               vendored CodecOPSD Ref2VA code (see NOTICE)
   example_workflows/          Devil H3 anime-karate turbo4 graph
   web/favorite.js             Favorite

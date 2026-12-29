@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.0 - 2026-12-29
+
+- Add Devil MAGI-2 Preview Sampler, under Devil Nodes/MAGI-2. It takes a core SAMPLER (KSamplerSelect and similar) and returns a SAMPLER that draws a live step preview while MAGI-2 Sampler runs. MAGI-2's optional SAMPLER input otherwise calls the connected sampler with no callback, so no preview appears. Wiring: KSamplerSelect → Devil MAGI-2 Preview Sampler → MAGI-2 Sampler SAMPLER input. Auto preview uses madebyollin `taew2_2` from `models/vae_approx` when that file is present, otherwise Wan 2.2 Latent2RGB. Requires the alisson-anjos MAGI-2-ComfyUI pack. Sampling output is unchanged.
+
 ## 1.3.3 - 2026-12-19
 
 - Fresh patch release carrying the 1.3.2 `NODE_CLASS_MAPPINGS` registration fix for Devil H3 Ref2VA Encode + LoRA (CodecOPSD).
