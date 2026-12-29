@@ -10,6 +10,8 @@ ComfyUI nodes by [ComfyUIdev](https://github.com/ComfyUIdev).
 
 **Devil MAGI-2 Preview Sampler** wraps a core SAMPLER so MAGI-2 sampling can show a live step preview.
 
+**Devil MAGI-2 Resolution Selector** returns a MAGI-2 width and height from aspect ratio and Quick test, Good, or Best.
+
 Favorite is frontend-only. It has no inputs, no outputs, and it does not run. Workflow Helper's download buttons talk to this ComfyUI in the background. Workflow Note only reads the model folders this ComfyUI already has configured.
 
 ![Devil Nodes](banner.png)
@@ -210,10 +212,29 @@ Install madebyollin `taew2_2.safetensors` from [madebyollin/taehv](https://githu
 
 This node requires the alisson-anjos MAGI-2-ComfyUI pack. It does not import that pack.
 
+## Devil MAGI-2 Resolution Selector
+
+Pick aspect ratio and quality. The node returns `width`, `height`, and a `WxH` label for MAGI-2 Empty Latent, Sampler, or Encode First Frame.
+
+In the node menu, open **Devil Nodes/MAGI-2** and add **Devil MAGI-2 Resolution Selector**.
+
+| Aspect ratio | Quick test | Good (540p) | Best (720p) |
+| --- | --- | --- | --- |
+| 16:9 (Wide) | 640x352 | 896x512 | 1280x720 |
+| 9:16 (Vertical) | 352x640 | 512x896 | 720x1280 |
+| 4:3 | 576x432 | 832x624 | 1120x832 |
+| 3:4 | 432x576 | 624x832 | 832x1120 |
+| 1:1 (Square) | 480x480 | 720x720 | 960x960 |
+| 21:9 (Cinematic) | 672x288 | 1120x480 | 1472x640 |
+
+Good and Best are the official MAGI-2 sizes from SandAI-org/MAGI-2 `SIZES`. Quick test for 16:9 and 9:16 is the MAGI-2-ComfyUI first-try size. Quick test for 4:3, 3:4, 1:1, and 21:9 is the exact-ratio size on the 16 px grid nearest 640×352 pixels, about 0.22 megapixels: 576×432, 432×576, 480×480, and 672×288. Every side is a multiple of 16, the Wan 2.2 VAE spatial stride. Defaults are 16:9 (Wide) and Quick test.
+
+This node does not import the MAGI-2-ComfyUI pack.
+
 ## Requirements
 
 - ComfyUI with the native MiniMax-H3 Ref2VA nodes, for Devil H3 Ref2VA Encode + LoRA. Favorite, Workflow Helper, and Workflow Note do not need those nodes.
-- [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) for Devil MAGI-2 Preview Sampler. Put madebyollin `taew2_2.safetensors` in `models/vae_approx` for Tiny VAE previews.
+- [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) for Devil MAGI-2 Preview Sampler and Devil MAGI-2 Resolution Selector. Put madebyollin `taew2_2.safetensors` in `models/vae_approx` for Tiny VAE previews.
 - Python 3.10 or newer
 - Devil H3 Ref2VA Encode + LoRA uses `av` (PyAV), `imageio-ffmpeg` 0.7.0, safetensors, and huggingface_hub. Codec pruning also needs the `codecopsd-codec` wheel. The install command is in the node section above. That wheel is not published for macOS.
 - Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
@@ -228,6 +249,7 @@ This node requires the alisson-anjos MAGI-2-ComfyUI pack. It does not import tha
 | Workflow Note Tile | The browser, same folder list | The same note as a compact tile |
 | Devil H3 Ref2VA Encode + LoRA (CodecOPSD) | This ComfyUI | CodecOPSD Ref2VA LoRA and reference encode in one node |
 | Devil MAGI-2 Preview Sampler | This ComfyUI | Wraps a core SAMPLER so MAGI-2 sampling shows a live step preview |
+| Devil MAGI-2 Resolution Selector | This ComfyUI | MAGI-2 width and height from aspect ratio and quality |
 
 More nodes can be added under `py/` without changing how Favorite is loaded. See the layout below.
 
@@ -242,6 +264,7 @@ devil-nodes/
   py/workflow_note.py         Workflow Note and Workflow Note Tile
   py/h3_ref2va.py             Devil H3 Ref2VA Encode + LoRA
   py/magi2_preview.py         Devil MAGI-2 Preview Sampler
+  py/magi2_resolution.py      Devil MAGI-2 Resolution Selector
   py/codecopsd/               vendored CodecOPSD Ref2VA code (see NOTICE)
   example_workflows/          Devil H3 anime-karate turbo4 graph
   web/favorite.js             Favorite

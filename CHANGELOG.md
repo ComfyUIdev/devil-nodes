@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 - 2026-12-29
+
+- Add Devil MAGI-2 Resolution Selector, under Devil Nodes/MAGI-2. Pick an official MAGI-2 aspect ratio (`16:9 (Wide)`, `9:16 (Vertical)`, `4:3`, `3:4`, `1:1 (Square)`, `21:9 (Cinematic)`), then Quick test, Good, or Best. Outputs are width, height, and a `WxH` label. Good and Best copy SandAI-org/MAGI-2 `SIZES` 540p and 720p. Quick test is 640x352 / 352x640 for 16:9 / 9:16, and 576x432, 432x576, 480x480, 672x288 for the other ratios (~0.22 MP, both sides multiples of 16).
+
 ## 1.4.0 - 2026-12-29
 
 - Add Devil MAGI-2 Preview Sampler, under Devil Nodes/MAGI-2. It takes a core SAMPLER (KSamplerSelect and similar) and returns a SAMPLER that draws a live step preview while MAGI-2 Sampler runs. MAGI-2's optional SAMPLER input otherwise calls the connected sampler with no callback, so no preview appears. Wiring: KSamplerSelect → Devil MAGI-2 Preview Sampler → MAGI-2 Sampler SAMPLER input. Auto preview uses madebyollin `taew2_2` from `models/vae_approx` when that file is present, otherwise Wan 2.2 Latent2RGB. Requires the alisson-anjos MAGI-2-ComfyUI pack. Sampling output is unchanged.
