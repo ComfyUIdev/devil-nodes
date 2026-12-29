@@ -10,7 +10,7 @@ ComfyUI nodes by [ComfyUIdev](https://github.com/ComfyUIdev).
 
 **Devil MAGI-2 Preview Sampler** wraps a core SAMPLER so MAGI-2 sampling can show a live step preview.
 
-**Devil MAGI-2 Resolution Selector** returns a MAGI-2 width and height from Wide or Vertical and Quick test, Good, or Best.
+**Devil MAGI-2 Resolution Selector** returns a MAGI-2 width and height from aspect ratio and Quick test, Good, or Best.
 
 Favorite is frontend-only. It has no inputs, no outputs, and it does not run. Workflow Helper's download buttons talk to this ComfyUI in the background. Workflow Note only reads the model folders this ComfyUI already has configured.
 
@@ -214,20 +214,20 @@ This node requires the alisson-anjos MAGI-2-ComfyUI pack. It does not import tha
 
 ## Devil MAGI-2 Resolution Selector
 
-Pick orientation and quality. The node returns `width`, `height`, and a `WxH` label for MAGI-2 Empty Latent, Sampler, or Encode First Frame.
+Pick aspect ratio and quality. The node returns `width`, `height`, and a `WxH` label for MAGI-2 Empty Latent, Sampler, or Encode First Frame.
 
 In the node menu, open **Devil Nodes/MAGI-2** and add **Devil MAGI-2 Resolution Selector**.
 
-| Use | aspect | Output |
-| --- | --- | --- |
-| Wide, quick test | 16:9 | 640x352 |
-| Wide, good | 16:9 | 896x512 |
-| Wide, best | 16:9 | 1280x720 |
-| Vertical, quick test | 9:16 | 352x640 |
-| Vertical, good | 9:16 | 512x896 |
-| Vertical, best | 9:16 | 720x1280 |
+| Aspect ratio | Quick test | Good (540p) | Best (720p) |
+| --- | --- | --- | --- |
+| 16:9 (Wide) | 640x352 | 896x512 | 1280x720 |
+| 9:16 (Vertical) | 352x640 | 512x896 | 720x1280 |
+| 4:3 | 576x432 | 832x624 | 1120x832 |
+| 3:4 | 432x576 | 624x832 | 832x1120 |
+| 1:1 (Square) | 480x480 | 720x720 | 960x960 |
+| 21:9 (Cinematic) | 672x288 | 1120x480 | 1472x640 |
 
-Good is official MAGI-2 540p. Best is official MAGI-2 720p. Quick test is the MAGI-2-ComfyUI first-try size, about 0.22 megapixels. Every side is a multiple of 16, the Wan 2.2 VAE spatial stride. Defaults are Wide and Quick test.
+Good and Best are the official MAGI-2 sizes from SandAI-org/MAGI-2 `SIZES`. Quick test for 16:9 and 9:16 is the MAGI-2-ComfyUI first-try size. Quick test for 4:3, 3:4, 1:1, and 21:9 is the exact-ratio size on the 16 px grid nearest 640×352 pixels, about 0.22 megapixels: 576×432, 432×576, 480×480, and 672×288. Every side is a multiple of 16, the Wan 2.2 VAE spatial stride. Defaults are 16:9 (Wide) and Quick test.
 
 This node does not import the MAGI-2-ComfyUI pack.
 
@@ -249,7 +249,7 @@ This node does not import the MAGI-2-ComfyUI pack.
 | Workflow Note Tile | The browser, same folder list | The same note as a compact tile |
 | Devil H3 Ref2VA Encode + LoRA (CodecOPSD) | This ComfyUI | CodecOPSD Ref2VA LoRA and reference encode in one node |
 | Devil MAGI-2 Preview Sampler | This ComfyUI | Wraps a core SAMPLER so MAGI-2 sampling shows a live step preview |
-| Devil MAGI-2 Resolution Selector | This ComfyUI | MAGI-2 width and height from orientation and quality |
+| Devil MAGI-2 Resolution Selector | This ComfyUI | MAGI-2 width and height from aspect ratio and quality |
 
 More nodes can be added under `py/` without changing how Favorite is loaded. See the layout below.
 

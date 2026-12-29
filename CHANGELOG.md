@@ -2,7 +2,7 @@
 
 ## 1.4.1 - 2026-12-29
 
-- Add Devil MAGI-2 Resolution Selector, under Devil Nodes/MAGI-2. Pick Wide (16:9) or Vertical (9:16), then Quick test, Good, or Best. Outputs are width, height, and a `WxH` label. Quick test is 640x352 / 352x640, the MAGI-2-ComfyUI first-try size. Good is official MAGI-2 540p: 896x512 / 512x896. Best is official MAGI-2 720p: 1280x720 / 720x1280. Every side is a multiple of 16.
+- Add Devil MAGI-2 Resolution Selector, under Devil Nodes/MAGI-2. Pick an official MAGI-2 aspect ratio (`16:9 (Wide)`, `9:16 (Vertical)`, `4:3`, `3:4`, `1:1 (Square)`, `21:9 (Cinematic)`), then Quick test, Good, or Best. Outputs are width, height, and a `WxH` label. Good and Best copy SandAI-org/MAGI-2 `SIZES` 540p and 720p. Quick test is 640x352 / 352x640 for 16:9 / 9:16, and 576x432, 432x576, 480x480, 672x288 for the other ratios (~0.22 MP, both sides multiples of 16).
 
 ## 1.4.0 - 2026-12-29
 
