@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1 - 2026-12-29
+
+- Add Devil MAGI-2 Resolution Selector, under Devil Nodes/MAGI-2. Pick Wide (16:9) or Vertical (9:16), then Quick test, Good, or Best. Outputs are width, height, and a `WxH` label. Quick test is 640x352 / 352x640, the MAGI-2-ComfyUI first-try size. Good is official MAGI-2 540p: 896x512 / 512x896. Best is official MAGI-2 720p: 1280x720 / 720x1280. Every side is a multiple of 16.
+
 ## 1.4.0 - 2026-12-29
 
 - Add Devil MAGI-2 Preview Sampler, under Devil Nodes/MAGI-2. It takes a core SAMPLER (KSamplerSelect and similar) and returns a SAMPLER that draws a live step preview while MAGI-2 Sampler runs. MAGI-2's optional SAMPLER input otherwise calls the connected sampler with no callback, so no preview appears. Wiring: KSamplerSelect → Devil MAGI-2 Preview Sampler → MAGI-2 Sampler SAMPLER input. Auto preview uses madebyollin `taew2_2` from `models/vae_approx` when that file is present, otherwise Wan 2.2 Latent2RGB. Requires the alisson-anjos MAGI-2-ComfyUI pack. Sampling output is unchanged.

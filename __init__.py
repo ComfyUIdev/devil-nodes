@@ -60,6 +60,20 @@ else:
     NODE_DISPLAY_NAME_MAPPINGS[_MAGI2_NODE_ID] = _MAGI2_DISPLAY_NAME
     print("[devil-nodes] Devil MAGI-2 Preview Sampler ready", flush=True)
 
+# Devil MAGI-2 Resolution Selector is a classic node. It joins the same dict.
+# The import stays after the preview sampler so a failure here cannot drop
+# Favorite, Workflow Helper, Workflow Note, the H3 node, or the preview sampler.
+try:
+    from .py.magi2_resolution import DISPLAY_NAME as _MAGI2_RES_DISPLAY_NAME
+    from .py.magi2_resolution import NODE_ID as _MAGI2_RES_NODE_ID
+    from .py.magi2_resolution import DevilMAGI2ResolutionSelector as _MAGI2_RES_NODE
+except Exception as exc:
+    print(f"[devil-nodes] Devil MAGI-2 Resolution Selector was not registered: {exc}", flush=True)
+else:
+    NODE_CLASS_MAPPINGS[_MAGI2_RES_NODE_ID] = _MAGI2_RES_NODE
+    NODE_DISPLAY_NAME_MAPPINGS[_MAGI2_RES_NODE_ID] = _MAGI2_RES_DISPLAY_NAME
+    print("[devil-nodes] Devil MAGI-2 Resolution Selector ready", flush=True)
+
 # Every .js file under this directory is served to the ComfyUI frontend.
 WEB_DIRECTORY = "./web"
 
