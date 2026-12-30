@@ -1,6 +1,6 @@
 # Devil Nodes
 
-ComfyUI nodes by [ComfyUIdev](https://github.com/ComfyUIdev).
+ComfyUI nodes by [ComfyUIdev](https://www.comfyuidev.com)
 
 **Favorite** parks the graph on a spot you care about. Press its shortcut, or double-click the node, and the canvas pans and zooms so the node sits on a saved anchor. X and Y offsets nudge that spot. The move can cut, or ease in with a blur that clears when you arrive.
 
