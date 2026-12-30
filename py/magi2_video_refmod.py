@@ -60,19 +60,32 @@ VAE_SPATIAL = 16
 AUDIO_LATENT_FPS = 44100 / 1024
 FULL_PIXELS = 896 * 512
 
-SIZE_FULL = "Full ~896x512 area"
+SIZE_FULL = "Full (0.46 MP)"
+SIZE_COMPRESSED = "Compressed (0.23 MP)"
 SIZE_CHOICES = [
     SIZE_FULL,
-    "Compressed ~640x352 area",
-    "Compressed ~448x256 area",
-    "Compressed ~320x192 area",
+    SIZE_COMPRESSED,
+    "Compressed (0.11 MP)",
+    "Compressed (0.06 MP)",
 ]
 SIZE_PIXELS = {
     SIZE_FULL: 896 * 512,
-    "Compressed ~640x352 area": 640 * 352,
-    "Compressed ~448x256 area": 448 * 256,
-    "Compressed ~320x192 area": 320 * 192,
+    SIZE_COMPRESSED: 640 * 352,
+    "Compressed (0.11 MP)": 448 * 256,
+    "Compressed (0.06 MP)": 320 * 192,
 }
+# 1.5.0 labels. Pixel budgets stay the same; only the names changed.
+LEGACY_SIZE_LABELS = {
+    "Full ~896x512 area": SIZE_FULL,
+    "Compressed ~640x352 area": SIZE_COMPRESSED,
+    "Compressed ~448x256 area": "Compressed (0.11 MP)",
+    "Compressed ~320x192 area": "Compressed (0.06 MP)",
+}
+SIZE_TOOLTIP = (
+    "Pixel budget for the trimmed clip. The source aspect ratio is preserved; "
+    "the frame is fitted on a 16 px grid. Portrait, square, and landscape clips "
+    "use the same budgets."
+)
 
 MISSING_VAE = "(install MAGI-2-ComfyUI)"
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -181,6 +194,17 @@ def sanitize_name(name):
             "underscore, or hyphen, and it must start with a letter or digit."
         )
     return text
+
+
+def canonical_size(size):
+    """Return the current size label, or None when ``size`` is unknown.
+
+    Accepts the 1.5.1 megapixel labels and the 1.5.0 landscape-looking labels.
+    """
+    text = str(size or "")
+    if text in SIZE_PIXELS:
+        return text
+    return LEGACY_SIZE_LABELS.get(text)
 
 
 def validate_span(start_seconds, end_seconds):
@@ -1177,7 +1201,7 @@ def create_refmod(
 ):
     name = sanitize_name(name)
     start, end, span = validate_span(start_seconds, end_seconds)
-    size_name = size if size in SIZE_PIXELS else SIZE_FULL
+    size_name = canonical_size(size) or SIZE_FULL
     frames, fps, video_audio, source = _frames_from_video(video)
     duration_src = frames.shape[0] / float(fps or REFERENCE_FPS)
     if start >= duration_src - 1e-3:
@@ -1264,12 +1288,14 @@ class DevilMAGI2VideoRefModCreate:
     CATEGORY = CATEGORY
     DESCRIPTION = (
         "Trim a VIDEO to 2-30 s, encode it with MAGI-2 Encode References, and save a "
-        "named Video RefMod in models/devil_magi2_refmods. Needs MAGI-2-ComfyUI."
+        "named Video RefMod in models/devil_magi2_refmods. Runs on its own so the file "
+        "is written even when nothing is connected to the outputs. Needs MAGI-2-ComfyUI."
     )
     SEARCH_ALIASES = ["magi-2", "magi2", "refmod", "video reference", "r2v"]
     RETURN_TYPES = (TYPE_REFMOD, "STRING")
     RETURN_NAMES = ("refmod", "label")
     FUNCTION = "create"
+    OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -1280,7 +1306,7 @@ class DevilMAGI2VideoRefModCreate:
                 "name": ("STRING", {"default": "video_ref"}),
                 "start_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.1}),
                 "end_seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1}),
-                "size": (SIZE_CHOICES, {"default": SIZE_FULL}),
+                "size": (SIZE_CHOICES, {"default": SIZE_FULL, "tooltip": SIZE_TOOLTIP}),
                 "keep_audio": ("BOOLEAN", {"default": True}),
                 "vae": (_encoder_choices("vae"),),
                 "audio_decoder": (_encoder_choices("audio_decoder"),),
@@ -1290,6 +1316,16 @@ class DevilMAGI2VideoRefModCreate:
                 "audio_stats_override": ("STRING", {"default": "", "advanced": True}),
             },
         }
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, size):
+        # Named ``size`` so ComfyUI skips the combo-list check for this widget.
+        # Old workflows still store the 1.5.0 labels.
+        if canonical_size(size) is None:
+            return (
+                f"Unknown size {size!r}. Pick Full (0.46 MP) or a Compressed budget."
+            )
+        return True
 
     def create(
         self,
@@ -1474,6 +1510,7 @@ __all__ = [
     "apply_refmods",
     "control_references",
     "create_refmod",
+    "canonical_size",
     "load_refmods",
     "register_refmod_folder",
     "set_test_hooks",
