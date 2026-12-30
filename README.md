@@ -12,6 +12,8 @@ ComfyUI nodes by [ComfyUIdev](https://github.com/ComfyUIdev).
 
 **Devil MAGI-2 Resolution Selector** returns a MAGI-2 width and height from aspect ratio and Quick test, Good, or Best.
 
+**Devil MAGI-2 Video RefMods** save a named, pre-encoded VIDEO reference once, then reuse it with a strength.
+
 Favorite is frontend-only. It has no inputs, no outputs, and it does not run. Workflow Helper's download buttons talk to this ComfyUI in the background. Workflow Note only reads the model folders this ComfyUI already has configured.
 
 ![Devil Nodes](banner.png)
@@ -231,10 +233,62 @@ Good and Best are the official MAGI-2 sizes from SandAI-org/MAGI-2 `SIZES`. Quic
 
 This node does not import the MAGI-2-ComfyUI pack.
 
+## Devil MAGI-2 Video RefMods
+
+Save a VIDEO reference once, already encoded, then load it by name in later clips. A Video RefMod is not a LoRA. Strength below 1 softens the stored video latent.
+
+These nodes need [alisson-anjos/MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI). devil-nodes still loads when that pack is missing. Create and Apply look up `MAGI2W4A8ReferenceMedia` and `MAGI2W4A8EncodeReferences` at run time. If the pack is missing, or those nodes no longer return `MAGI2_REF_SPEC` / `MAGI2_REF_LATENTS`, the run stops with an error that names what is missing.
+
+In the node menu, open **Devil Nodes/MAGI-2**.
+
+Saved files go in `models/devil_magi2_refmods/<name>.safetensors`. Each file holds the trimmed mp4, the Wan 2.2 video latent, optional audio latents, and metadata (name, duration, fps, size, source, format `devil-magi2-video-refmod` version 1).
+
+| Node | What it does |
+| --- | --- |
+| Devil MAGI-2 Video RefMod Create | Trim a VIDEO to 2-30 s, pick Full (~896x512 area) or a Compressed size, optionally keep audio, encode with MAGI-2 Encode References, and save the RefMod. Outputs the RefMod and a label. |
+| Devil MAGI-2 Video RefMod Load | Load up to 4 saved RefMods. Each slot is a file combo (`None` skips it) plus strength 0-1. |
+| Devil MAGI-2 Video RefMod Apply | Merge loaded RefMods into `MAGI2_REF_SPEC` (Text Encode) and `MAGI2_REF_LATENTS` (Sampler). Incoming images, videos, and audio stay. `<name>` in the prompt becomes `video_N`. Labels lists each name. |
+| Devil MAGI-2 Reference Control | Per-video strength, drop, and an **experimental** latent-frame trim on any `MAGI2_REF_LATENTS`, including latents from MAGI-2 Encode References. Dropping a video also drops its paired audio and keeps the spec in sync. |
+
+Wiring for saved Video RefMods:
+
+```text
+Load Video ──► Devil MAGI-2 Video RefMod Create ──► models/devil_magi2_refmods/<name>.safetensors
+                                                      │
+Devil MAGI-2 Video RefMod Load ◄──────────────────────┘
+        │
+        ▼
+Devil MAGI-2 Video RefMod Apply
+        ├── MAGI2_REF_SPEC ──────────► MAGI-2 · Text Encode
+        ├── MAGI2_REF_LATENTS ───────► MAGI-2 · Sampler
+        ├── labels
+        └── prompt  (<name> → video_N)
+```
+
+Optional incoming references: MAGI-2 Reference Media → Encode References, then connect that `MAGI2_REF_SPEC` and `MAGI2_REF_LATENTS` to Apply. Apply appends the RefMods after those videos, so the first saved clip becomes the next `video_N`.
+
+The text encoder labels a video group `ref_K / video_N`. Prompts use `video_N` (or `@VideoN`, which MAGI-2 Text Encode rewrites to `video_N`). Apply writes `video_N`.
+
+Wiring for Reference Control on a normal encode:
+
+```text
+MAGI-2 · Reference Media ──► MAGI-2 · Encode References ──► Devil MAGI-2 Reference Control ──► MAGI-2 · Sampler
+                                      │                              │
+                                      └── MAGI2_REF_SPEC ────────────┘──► MAGI-2 · Text Encode
+```
+
+The latent-frame trim is experimental. The Wan 2.2 VAE is causal: latent frame 0 is the first pixel frame, and later frames depend on earlier ones. A mid-clip cut may not decode like a fresh encode of that span.
+
+Official MAGI-2 limits: up to 10 videos, each 2-30 s, 60 s of video in all. Apply raises a clear error when a merge would pass those limits.
+
+Token cost: each 896x512 latent frame is about 1,792 tokens. A 5 s video ref is about 30k tokens. A 30 s video ref is about 170k tokens. On a 5090, prefer a Compressed size and short clips.
+
+Example graph: `example_workflows/devil_magi2_video_refmod.json`.
+
 ## Requirements
 
 - ComfyUI with the native MiniMax-H3 Ref2VA nodes, for Devil H3 Ref2VA Encode + LoRA. Favorite, Workflow Helper, and Workflow Note do not need those nodes.
-- [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) for Devil MAGI-2 Preview Sampler and Devil MAGI-2 Resolution Selector. Put madebyollin `taew2_2.safetensors` in `models/vae_approx` for Tiny VAE previews.
+- [MAGI-2-ComfyUI](https://github.com/alisson-anjos/MAGI-2-ComfyUI) for Devil MAGI-2 Preview Sampler, Devil MAGI-2 Resolution Selector, and Devil MAGI-2 Video RefMods. Put madebyollin `taew2_2.safetensors` in `models/vae_approx` for Tiny VAE previews. Video RefMod Create and Apply need that pack at run time. The rest of devil-nodes still loads without it.
 - Python 3.10 or newer
 - Devil H3 Ref2VA Encode + LoRA uses `av` (PyAV), `imageio-ffmpeg` 0.7.0, safetensors, and huggingface_hub. Codec pruning also needs the `codecopsd-codec` wheel. The install command is in the node section above. That wheel is not published for macOS.
 - Model file downloads use the Python standard library. Hugging Face downloads use `huggingface_hub` when it is installed. If it is not, and `hf` or `huggingface-cli` is on `PATH`, that command is used. Otherwise the file is fetched over HTTPS. `b2:` links need `rclone` on `PATH`.
@@ -250,6 +304,10 @@ This node does not import the MAGI-2-ComfyUI pack.
 | Devil H3 Ref2VA Encode + LoRA (CodecOPSD) | This ComfyUI | CodecOPSD Ref2VA LoRA and reference encode in one node |
 | Devil MAGI-2 Preview Sampler | This ComfyUI | Wraps a core SAMPLER so MAGI-2 sampling shows a live step preview |
 | Devil MAGI-2 Resolution Selector | This ComfyUI | MAGI-2 width and height from aspect ratio and quality |
+| Devil MAGI-2 Video RefMod Create | This ComfyUI | Trim, encode, and save a named MAGI-2 video reference |
+| Devil MAGI-2 Video RefMod Load | This ComfyUI | Load up to 4 saved Video RefMods with strength |
+| Devil MAGI-2 Video RefMod Apply | This ComfyUI | Merge Video RefMods into MAGI-2 spec and latents |
+| Devil MAGI-2 Reference Control | This ComfyUI | Per-video strength, drop, and experimental latent trim |
 
 More nodes can be added under `py/` without changing how Favorite is loaded. See the layout below.
 
@@ -265,8 +323,9 @@ devil-nodes/
   py/h3_ref2va.py             Devil H3 Ref2VA Encode + LoRA
   py/magi2_preview.py         Devil MAGI-2 Preview Sampler
   py/magi2_resolution.py      Devil MAGI-2 Resolution Selector
+  py/magi2_video_refmod.py    Devil MAGI-2 Video RefMods and Reference Control
   py/codecopsd/               vendored CodecOPSD Ref2VA code (see NOTICE)
-  example_workflows/          Devil H3 anime-karate turbo4 graph
+  example_workflows/          Devil H3 anime-karate turbo4 graph and MAGI-2 Video RefMod graph
   web/favorite.js             Favorite
   web/favorite_anchor.js
   web/workflow_helper.js      Workflow Helper card

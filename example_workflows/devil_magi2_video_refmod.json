@@ -1,0 +1,224 @@
+{
+  "id": "de71c0de-0000-4000-8000-000000000150",
+  "revision": 0,
+  "last_node_id": 12,
+  "last_link_id": 12,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "LoadVideo",
+      "pos": [40, 40],
+      "size": [320, 80],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {"name": "VIDEO", "type": "VIDEO", "links": [1], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "LoadVideo"},
+      "widgets_values": ["reference.mp4"]
+    },
+    {
+      "id": 2,
+      "type": "DevilMAGI2VideoRefModCreate",
+      "pos": [400, 40],
+      "size": [360, 280],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "inputs": [
+        {"name": "video", "type": "VIDEO", "link": 1}
+      ],
+      "outputs": [
+        {"name": "refmod", "type": "DEVIL_MAGI2_VIDEO_REFMOD", "links": [], "slot_index": 0},
+        {"name": "label", "type": "STRING", "links": [], "slot_index": 1}
+      ],
+      "properties": {"Node name for S&R": "DevilMAGI2VideoRefModCreate"},
+      "widgets_values": ["hero", 0, 5, "Compressed ~640x352 area", true, "Wan2.2_VAE.pth", "ear_vae"]
+    },
+    {
+      "id": 3,
+      "type": "DevilMAGI2VideoRefModLoad",
+      "pos": [800, 40],
+      "size": [340, 260],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {"name": "refmods", "type": "DEVIL_MAGI2_VIDEO_REFMODS", "links": [2], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "DevilMAGI2VideoRefModLoad"},
+      "widgets_values": ["hero.safetensors", 1, "None", 1, "None", 1, "None", 1]
+    },
+    {
+      "id": 4,
+      "type": "DevilMAGI2VideoRefModApply",
+      "pos": [1180, 40],
+      "size": [360, 180],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {"name": "refmods", "type": "DEVIL_MAGI2_VIDEO_REFMODS", "link": 2},
+        {"name": "ref_spec", "type": "MAGI2_REF_SPEC", "link": null},
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "link": null},
+        {"name": "prompt", "type": "STRING", "link": null, "widget": {"name": "prompt"}}
+      ],
+      "outputs": [
+        {"name": "references", "type": "MAGI2_REF_SPEC", "links": [3], "slot_index": 0},
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "links": [4], "slot_index": 1},
+        {"name": "labels", "type": "STRING", "links": [], "slot_index": 2},
+        {"name": "prompt", "type": "STRING", "links": [5], "slot_index": 3}
+      ],
+      "properties": {"Node name for S&R": "DevilMAGI2VideoRefModApply"},
+      "widgets_values": ["The person from <hero> walks through a quiet street at dusk."]
+    },
+    {
+      "id": 5,
+      "type": "MAGI2W4A8TextEncode",
+      "pos": [1600, 40],
+      "size": [360, 200],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {"name": "references", "type": "MAGI2_REF_SPEC", "link": 3},
+        {"name": "prompt", "type": "STRING", "link": 5, "widget": {"name": "prompt"}}
+      ],
+      "outputs": [
+        {"name": "MAGI2_COND", "type": "MAGI2_COND", "links": [6], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2W4A8TextEncode"},
+      "widgets_values": ["auto", "The person from <hero> walks through a quiet street at dusk."]
+    },
+    {
+      "id": 6,
+      "type": "MAGI2W4A8ReferenceMedia",
+      "pos": [40, 400],
+      "size": [340, 220],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [],
+      "outputs": [
+        {"name": "references", "type": "MAGI2_REF_SPEC", "links": [7, 9], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2W4A8ReferenceMedia"},
+      "widgets_values": ["", "", "", true]
+    },
+    {
+      "id": 7,
+      "type": "MAGI2W4A8EncodeReferences",
+      "pos": [420, 400],
+      "size": [340, 140],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {"name": "references", "type": "MAGI2_REF_SPEC", "link": 7}
+      ],
+      "outputs": [
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "links": [8], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2W4A8EncodeReferences"},
+      "widgets_values": ["Wan2.2_VAE.pth", "ear_vae"]
+    },
+    {
+      "id": 8,
+      "type": "DevilMAGI2ReferenceControl",
+      "pos": [800, 400],
+      "size": [360, 420],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "link": 8},
+        {"name": "ref_spec", "type": "MAGI2_REF_SPEC", "link": 9}
+      ],
+      "outputs": [
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "links": [10], "slot_index": 0},
+        {"name": "references", "type": "MAGI2_REF_SPEC", "links": [11], "slot_index": 1}
+      ],
+      "properties": {"Node name for S&R": "DevilMAGI2ReferenceControl"},
+      "widgets_values": [1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1, 1, false, 0, -1]
+    },
+    {
+      "id": 9,
+      "type": "MAGI2Sampler",
+      "pos": [1600, 320],
+      "size": [360, 280],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {"name": "positive", "type": "MAGI2_COND", "link": 6},
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "link": 4}
+      ],
+      "outputs": [
+        {"name": "samples", "type": "MAGI2_SAMPLES", "links": [], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2Sampler"},
+      "widgets_values": []
+    },
+    {
+      "id": 10,
+      "type": "MAGI2W4A8TextEncode",
+      "pos": [1200, 400],
+      "size": [340, 180],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {"name": "references", "type": "MAGI2_REF_SPEC", "link": 11}
+      ],
+      "outputs": [
+        {"name": "MAGI2_COND", "type": "MAGI2_COND", "links": [12], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2W4A8TextEncode"},
+      "widgets_values": ["auto", "A quiet street at dusk."]
+    },
+    {
+      "id": 11,
+      "type": "MAGI2Sampler",
+      "pos": [1600, 640],
+      "size": [360, 220],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {"name": "positive", "type": "MAGI2_COND", "link": 12},
+        {"name": "ref_latents", "type": "MAGI2_REF_LATENTS", "link": 10}
+      ],
+      "outputs": [
+        {"name": "samples", "type": "MAGI2_SAMPLES", "links": [], "slot_index": 0}
+      ],
+      "properties": {"Node name for S&R": "MAGI2Sampler"},
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [1, 1, 0, 2, 0, "VIDEO"],
+    [2, 3, 0, 4, 0, "DEVIL_MAGI2_VIDEO_REFMODS"],
+    [3, 4, 0, 5, 0, "MAGI2_REF_SPEC"],
+    [4, 4, 1, 9, 1, "MAGI2_REF_LATENTS"],
+    [5, 4, 3, 5, 1, "STRING"],
+    [6, 5, 0, 9, 0, "MAGI2_COND"],
+    [7, 6, 0, 7, 0, "MAGI2_REF_SPEC"],
+    [8, 7, 0, 8, 0, "MAGI2_REF_LATENTS"],
+    [9, 6, 0, 8, 1, "MAGI2_REF_SPEC"],
+    [10, 8, 0, 11, 1, "MAGI2_REF_LATENTS"],
+    [11, 8, 1, 10, 0, "MAGI2_REF_SPEC"],
+    [12, 10, 0, 11, 0, "MAGI2_COND"]
+  ],
+  "groups": [
+    {"title": "Create, then Load and Apply", "bounding": [20, 10, 1960, 340], "color": "#3f789e"},
+    {"title": "Reference Control between Encode References and Sampler", "bounding": [20, 370, 1960, 520], "color": "#8a3f3f"}
+  ],
+  "config": {},
+  "extra": {
+    "title": "Devil MAGI-2 Video RefMods"
+  },
+  "version": 0.4
+}

@@ -74,6 +74,20 @@ else:
     NODE_DISPLAY_NAME_MAPPINGS[_MAGI2_RES_NODE_ID] = _MAGI2_RES_DISPLAY_NAME
     print("[devil-nodes] Devil MAGI-2 Resolution Selector ready", flush=True)
 
+# Devil MAGI-2 Video RefMods are classic nodes. They join the same dict.
+# The MAGI-2-ComfyUI pack is looked up only when a RefMod node runs, so a
+# missing pack cannot drop Favorite, Workflow Helper, Workflow Note, the H3
+# node, the preview sampler, or the resolution selector.
+try:
+    from .py.magi2_video_refmod import NODE_CLASS_MAPPINGS as _MAGI2_REFMOD_CLASS_MAPPINGS
+    from .py.magi2_video_refmod import NODE_DISPLAY_NAME_MAPPINGS as _MAGI2_REFMOD_DISPLAY_NAME_MAPPINGS
+except Exception as exc:
+    print(f"[devil-nodes] Devil MAGI-2 Video RefMods were not registered: {exc}", flush=True)
+else:
+    NODE_CLASS_MAPPINGS.update(_MAGI2_REFMOD_CLASS_MAPPINGS)
+    NODE_DISPLAY_NAME_MAPPINGS.update(_MAGI2_REFMOD_DISPLAY_NAME_MAPPINGS)
+    print("[devil-nodes] Devil MAGI-2 Video RefMods ready", flush=True)
+
 # Every .js file under this directory is served to the ComfyUI frontend.
 WEB_DIRECTORY = "./web"
 
