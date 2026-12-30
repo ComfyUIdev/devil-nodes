@@ -323,7 +323,7 @@ def load_tiny_vae(name):
 
                 weights = load_file(path)
             else:
-                weights = torch.load(path, map_location="cpu")
+                weights = torch.load(path, map_location="cpu", weights_only=True)
         channels = 48
         if isinstance(weights, dict) and "decoder.1.weight" in weights:
             channels = int(weights["decoder.1.weight"].shape[1])

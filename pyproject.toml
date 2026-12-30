@@ -1,7 +1,7 @@
 [project]
 name = "devil-nodes"
-version = "1.4.1"
-description = "ComfyUI nodes by comfyuidev.com. Favorite jumps to a saved canvas anchor. Workflow Helper is a shareable workflow card with a Markdown how-to, model downloads, and pack checks. Workflow Note is a guide card with banner and tile layouts. Devil H3 Ref2VA Encode + LoRA (CodecOPSD) applies the CodecOPSD Ref2VA LoRA and encodes MiniMax-H3 references in one node. Devil MAGI-2 Preview Sampler wraps a core SAMPLER so MAGI-2 sampling can show a live step preview. Devil MAGI-2 Resolution Selector returns a MAGI-2 width and height from aspect ratio and quality."
+version = "1.5.0"
+description = "ComfyUI nodes by comfyuidev.com. Favorite jumps to a saved canvas anchor. Workflow Helper is a shareable workflow card with a Markdown how-to, model downloads, and pack checks. Workflow Note is a guide card with banner and tile layouts. Devil H3 Ref2VA Encode + LoRA (CodecOPSD) applies the CodecOPSD Ref2VA LoRA and encodes MiniMax-H3 references in one node. Devil MAGI-2 Preview Sampler wraps a core SAMPLER so MAGI-2 sampling can show a live step preview. Devil MAGI-2 Resolution Selector returns a MAGI-2 width and height from aspect ratio and quality. Devil MAGI-2 Video RefMods save named pre-encoded MAGI-2 video references with strength control."
 license = { file = "LICENSE" }
 requires-python = ">=3.10"
 authors = [{ name = "comfyuidev.com" }]

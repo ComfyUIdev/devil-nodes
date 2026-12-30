@@ -7,6 +7,6 @@ Workflow Helper registers a real node plus the download routes.
 Devil H3 Ref2VA Encode + LoRA is a V3 ``io.ComfyNode``. The pack entry
 adds that class to the same mappings under its schema node id. Loading
 this package does not import the codec reader.
-Devil MAGI-2 Preview Sampler and Devil MAGI-2 Resolution Selector are
-classic nodes registered the same way.
+Devil MAGI-2 Preview Sampler, Devil MAGI-2 Resolution Selector, and the
+Devil MAGI-2 Video RefMod nodes are classic nodes registered the same way.
 """

@@ -423,7 +423,7 @@ class H3NodeTests(unittest.TestCase):
         self.assertIn(LINUX_X86_64_INSTALL, readme)
         self.assertIn("linux_aarch64", readme)
         project = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.4.1"', project)
+        self.assertIn('version = "1.5.0"', project)
         self.assertNotIn("codecopsd-codec @", project)
         self.assertNotIn("pyyaml", project.lower())
         self.assertIn('"av"', project)
@@ -511,6 +511,10 @@ class H3NodeTests(unittest.TestCase):
                 "DevilH3Ref2VAEncodeLoRA",
                 "DevilMAGI2PreviewSampler",
                 "DevilMAGI2ResolutionSelector",
+                "DevilMAGI2VideoRefModCreate",
+                "DevilMAGI2VideoRefModLoad",
+                "DevilMAGI2VideoRefModApply",
+                "DevilMAGI2ReferenceControl",
             },
         )
         # Favorite is a frontend node. A Python class under that id would hide it.
@@ -551,6 +555,10 @@ class H3NodeTests(unittest.TestCase):
                 "WorkflowNoteTile",
                 "DevilMAGI2PreviewSampler",
                 "DevilMAGI2ResolutionSelector",
+                "DevilMAGI2VideoRefModCreate",
+                "DevilMAGI2VideoRefModLoad",
+                "DevilMAGI2VideoRefModApply",
+                "DevilMAGI2ReferenceControl",
             },
         )
         self.assertNotIn("DevilH3Ref2VAEncodeLoRA", module.NODE_CLASS_MAPPINGS)
