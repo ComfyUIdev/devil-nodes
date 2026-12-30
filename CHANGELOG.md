@@ -3,6 +3,7 @@
 ## 1.5.0 - 2026-12-30
 
 - Add Devil MAGI-2 Video RefMod Create, Load, Apply, and Devil MAGI-2 Reference Control, under Devil Nodes/MAGI-2. Create trims a VIDEO to 2-30 s, encodes it through the installed MAGI-2-ComfyUI Reference Media and Encode References nodes, and writes `models/devil_magi2_refmods/<name>.safetensors` with the trimmed mp4, video latents, optional audio latents, and metadata (`devil-magi2-video-refmod` version 1). Load picks up to 4 files, each with strength 0-1. Apply merges those RefMods into `MAGI2_REF_SPEC` and `MAGI2_REF_LATENTS`, keeps incoming images/videos/audio, replaces `<name>` with `video_N`, and softens a video latent when strength is below 1. Reference Control takes any `MAGI2_REF_LATENTS`, with per-video strength, drop, and an experimental latent-frame trim that also cuts paired audio. Official MAGI-2 limits stay in force: 10 videos, 2-30 s each, 60 s total. devil-nodes still loads when MAGI-2-ComfyUI is missing; Create and Apply then raise a clear error naming the missing pack.
+- Devil MAGI-2 Preview Sampler loads a non-safetensors tiny VAE with `torch.load(..., weights_only=True)`.
 
 ## 1.4.1 - 2026-12-29
 

@@ -394,6 +394,10 @@ class Magi2PreviewTests(unittest.TestCase):
         init = (ROOT / "__init__.py").read_text(encoding="utf-8")
         self.assertIn("magi2_preview", init)
         self.assertNotIn("def comfy_entrypoint", init)
+        self.assertIn('torch.load(path, map_location="cpu", weights_only=True)', text)
+        for line in text.splitlines():
+            if "torch.load(" in line:
+                self.assertIn("weights_only=True", line)
 
 
 if __name__ == "__main__":
