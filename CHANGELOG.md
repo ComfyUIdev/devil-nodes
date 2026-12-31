@@ -1,9 +1,11 @@
 # Changelog
 
-## 1.5.1 - 2026-12-30
+## 1.5.1 - 2026-12-31
 
 - Devil MAGI-2 Video RefMod Create is an output node, so queueing a prompt runs it and writes the RefMod even when nothing is connected to its outputs. The RefMod and label outputs still work.
 - Create size options are orientation-neutral pixel budgets: Full (0.46 MP), Compressed (0.23 MP), Compressed (0.11 MP), and Compressed (0.06 MP). The budgets and the Full default are unchanged. The tooltip says the source aspect ratio is preserved. Workflows saved with the 1.5.0 labels (`Full ~896x512 area` and the Compressed `~WxH area` names) still validate and run, and existing RefMod files still load.
+- MAGI-2 Video RefMod file opens stay inside ComfyUI input, output, and temp folders, `models/devil_magi2_refmods`, and this pack's temp subfolder. Paths are resolved with `realpath` and a `commonpath` check, so a symlink that leaves those folders is rejected. Load still takes a basename only. Placeholder spec entries such as `video_1` that are not real files keep working.
+- Workflow Helper downloads resolve each request host, including every redirect hop, and refuse loopback, private, link-local, multicast, reserved, unspecified, and carrier-grade NAT addresses. Public Hugging Face, Civitai, B2, and other public URLs still download, and token handling is unchanged.
 
 ## 1.5.0 - 2026-12-30
 
