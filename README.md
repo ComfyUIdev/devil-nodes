@@ -243,9 +243,17 @@ In the node menu, open **Devil Nodes/MAGI-2**.
 
 Saved files go in `models/devil_magi2_refmods/<name>.safetensors`. Each file holds the trimmed mp4, the Wan 2.2 video latent, optional audio latents, and metadata (name, duration, fps, size, source, format `devil-magi2-video-refmod` version 1).
 
+Size is a pixel budget, not a landscape frame. Full (0.46 MP) is the old ~896x512 area. Compressed (0.23 MP), Compressed (0.11 MP), and Compressed (0.06 MP) are the old ~640x352, ~448x256, and ~320x192 areas. The source aspect ratio is preserved, so a portrait clip stays portrait. Default is Full (0.46 MP). Workflows saved with the 1.5.0 labels still run.
+
+Two-step flow for a saved Video RefMod:
+
+1. Queue **Devil MAGI-2 Video RefMod Create**. It writes the `.safetensors` file even when its outputs are unconnected.
+2. Refresh node definitions so **Devil MAGI-2 Video RefMod Load** lists the new file, then pick that file in Load.
+3. Bypass Create afterwards so later queues reuse the saved file instead of encoding again.
+
 | Node | What it does |
 | --- | --- |
-| Devil MAGI-2 Video RefMod Create | Trim a VIDEO to 2-30 s, pick Full (~896x512 area) or a Compressed size, optionally keep audio, encode with MAGI-2 Encode References, and save the RefMod. Outputs the RefMod and a label. |
+| Devil MAGI-2 Video RefMod Create | Trim a VIDEO to 2-30 s, pick Full (0.46 MP) or a Compressed budget, optionally keep audio, encode with MAGI-2 Encode References, and save the RefMod. Runs on its own when queued, even if nothing is connected to the outputs. Outputs the RefMod and a label. |
 | Devil MAGI-2 Video RefMod Load | Load up to 4 saved RefMods. Each slot is a file combo (`None` skips it) plus strength 0-1. |
 | Devil MAGI-2 Video RefMod Apply | Merge loaded RefMods into `MAGI2_REF_SPEC` (Text Encode) and `MAGI2_REF_LATENTS` (Sampler). Incoming images, videos, and audio stay. `<name>` in the prompt becomes `video_N`. Labels lists each name. |
 | Devil MAGI-2 Reference Control | Per-video strength, drop, and an **experimental** latent-frame trim on any `MAGI2_REF_LATENTS`, including latents from MAGI-2 Encode References. Dropping a video also drops its paired audio and keeps the spec in sync. |
@@ -281,7 +289,7 @@ The latent-frame trim is experimental. The Wan 2.2 VAE is causal: latent frame 0
 
 Official MAGI-2 limits: up to 10 videos, each 2-30 s, 60 s of video in all. Apply raises a clear error when a merge would pass those limits.
 
-Token cost: each 896x512 latent frame is about 1,792 tokens. A 5 s video ref is about 30k tokens. A 30 s video ref is about 170k tokens. On a 5090, prefer a Compressed size and short clips.
+Token cost: each Full (0.46 MP) latent frame is about 1,792 tokens. A 5 s video ref is about 30k tokens. A 30 s video ref is about 170k tokens. On a 5090, prefer a Compressed size and short clips.
 
 Example graph: `example_workflows/devil_magi2_video_refmod.json`.
 

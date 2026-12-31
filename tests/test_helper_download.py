@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import os
+import socket
 import sys
 import tempfile
 import threading
@@ -74,8 +75,17 @@ class DownloadTests(unittest.TestCase):
         self.root.mkdir()
         self.folders = {"checkpoints": [str(self.root)], "loras": [str(self.root / "loras")]}
         (self.root / "loras").mkdir()
+        self._lookup = patch.object(
+            download,
+            "_lookup_download_addrs",
+            side_effect=lambda host, port: [
+                (socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", int(port) or 80))
+            ],
+        )
+        self._lookup.start()
 
     def tearDown(self):
+        self._lookup.stop()
         self.tmp.cleanup()
         download.JOBS.clear()
 
@@ -455,7 +465,8 @@ class DownloadTests(unittest.TestCase):
         try:
             dest = self.root / "model.safetensors"
             job = {"status": "downloading", "percent": 0, "speed": "", "message": "", "error": "", "filename": "model.safetensors", "folder": "checkpoints"}
-            asyncio.run(download.download_http(f"{base}/payload.bin", str(dest), job, hf_token="hf_" + "b" * 30, civitai_token="c" * 24))
+            with patch.object(download, "assert_public_download_url", lambda url: None):
+                asyncio.run(download.download_http(f"{base}/payload.bin", str(dest), job, hf_token="hf_" + "b" * 30, civitai_token="c" * 24))
             self.assertEqual(job["status"], "done")
             self.assertEqual(dest.read_bytes(), b"model-bytes-ok")
             self.assertFalse((self.root / "model.safetensors.devilpart").exists())
@@ -466,27 +477,31 @@ class DownloadTests(unittest.TestCase):
                 self.folders,
             )
             job = {"status": "downloading", "percent": 0, "speed": "", "message": "", "error": "", "filename": nested["filename"], "folder": "loras"}
-            asyncio.run(download.run_spec(nested, job, hf_token="hf_" + "b" * 30))
+            with patch.object(download, "assert_public_download_url", lambda url: None):
+                asyncio.run(download.run_spec(nested, job, hf_token="hf_" + "b" * 30))
             saved = Path(nested["dest"])
             self.assertEqual(saved.read_bytes(), b"model-bytes-ok")
             self.assertEqual(os.path.commonpath([os.path.realpath(self.folders["loras"][0]), str(saved)]), os.path.realpath(self.folders["loras"][0]))
 
             page = self.root / "page.safetensors"
             job = {"status": "downloading", "percent": 0, "speed": "", "message": "", "error": "", "filename": "page.safetensors", "folder": "checkpoints"}
-            asyncio.run(download.download_http(f"{base}/page", str(page), job))
+            with patch.object(download, "assert_public_download_url", lambda url: None):
+                asyncio.run(download.download_http(f"{base}/page", str(page), job))
             self.assertEqual(job["status"], "error")
             self.assertFalse(page.exists())
             self.assertIn("web page", job["error"])
 
             bad = self.root / "bad.safetensors"
             job = {"status": "downloading", "percent": 0, "speed": "", "message": "", "error": "", "filename": "bad.safetensors", "folder": "checkpoints"}
-            asyncio.run(download.download_http(f"{base}/err", str(bad), job))
+            with patch.object(download, "assert_public_download_url", lambda url: None):
+                asyncio.run(download.download_http(f"{base}/err", str(bad), job))
             self.assertEqual(job["status"], "error")
             self.assertFalse(bad.exists())
 
             escaped = self.root / "escaped.safetensors"
             job = {"status": "downloading", "percent": 0, "speed": "", "message": "", "error": "", "filename": "escaped.safetensors", "folder": "checkpoints"}
-            asyncio.run(download.download_http(f"{base}/bounce-file", str(escaped), job))
+            with patch.object(download, "assert_public_download_url", lambda url: None):
+                asyncio.run(download.download_http(f"{base}/bounce-file", str(escaped), job))
             self.assertEqual(job["status"], "error")
             self.assertFalse(escaped.exists())
             self.assertIn("redirected away", job["error"])
@@ -715,6 +730,106 @@ def scanner_needles():
     )
 
 
+class DownloadAddressTests(unittest.TestCase):
+    def test_blocked_literal_addresses_and_localhost(self):
+        blocked = [
+            "http://127.0.0.1/model.safetensors",
+            "http://localhost/model.safetensors",
+            "http://[::1]/model.safetensors",
+            "http://10.0.0.8/model.safetensors",
+            "http://192.168.1.9/model.safetensors",
+            "http://169.254.169.254/latest/meta-data",
+            "http://100.64.1.2/model.safetensors",
+            "http://0.0.0.0/model.safetensors",
+            "http://224.0.0.1/model.safetensors",
+        ]
+        for url in blocked:
+            with self.assertRaises(download.DownloadError, msg=url):
+                download.assert_public_download_url(url)
+        self.assertTrue(download.ip_is_blocked("127.0.0.1"))
+        self.assertTrue(download.ip_is_blocked("169.254.169.254"))
+        self.assertTrue(download.ip_is_blocked("100.64.0.1"))
+        self.assertFalse(download.ip_is_blocked("8.8.8.8"))
+
+    def test_hostname_resolving_to_private_address_is_refused(self):
+        def private_lookup(host, port):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("10.1.2.3", int(port) or 80))]
+
+        with patch.object(download, "_lookup_download_addrs", side_effect=private_lookup):
+            with self.assertRaises(download.DownloadError):
+                download.assert_public_download_url("https://files.example/model.safetensors")
+
+    def test_public_hf_url_is_allowed_when_dns_is_mocked(self):
+        seen = []
+
+        def public_lookup(host, port):
+            seen.append(host)
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", int(port) or 443))]
+
+        with patch.object(download, "_lookup_download_addrs", side_effect=public_lookup):
+            download.assert_public_download_url(
+                "https://huggingface.co/org/repo/resolve/main/a.safetensors"
+            )
+        self.assertEqual(seen, ["huggingface.co"])
+
+    def test_redirect_to_metadata_or_loopback_is_refused(self):
+        opened = []
+
+        class Response:
+            def __init__(self, status, headers, body=b""):
+                self.status = status
+                self.headers = headers
+                self._body = body
+                self._sent = False
+
+            def read(self, _n=-1):
+                if self._sent:
+                    return b""
+                self._sent = True
+                return self._body
+
+            def close(self):
+                return None
+
+        def make_opener(location):
+            class Opener:
+                def open(self, request, timeout=None):
+                    opened.append(request.full_url)
+                    if request.full_url.startswith("https://cdn.example/"):
+                        return Response(302, {"Location": location})
+                    raise AssertionError(f"blocked redirect was opened: {request.full_url}")
+
+            return Opener()
+
+        def public_lookup(host, port):
+            return [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", int(port) or 443))]
+
+        tmp = tempfile.TemporaryDirectory()
+        try:
+            dest = Path(tmp.name) / "out.safetensors"
+            for location in ("http://169.254.169.254/latest/meta-data", "http://127.0.0.1/secret"):
+                opened.clear()
+                job = {
+                    "status": "downloading",
+                    "percent": 0,
+                    "speed": "",
+                    "message": "",
+                    "error": "",
+                    "filename": "out.safetensors",
+                    "folder": "checkpoints",
+                }
+                with patch.object(download, "_lookup_download_addrs", side_effect=public_lookup), patch.object(
+                    download.urllib.request, "build_opener", return_value=make_opener(location)
+                ):
+                    asyncio.run(download.download_http("https://cdn.example/model.safetensors", str(dest), job))
+                self.assertEqual(job["status"], "error")
+                self.assertIn("not allowed", job["error"])
+                self.assertEqual(opened, ["https://cdn.example/model.safetensors"])
+                self.assertFalse(dest.exists())
+        finally:
+            tmp.cleanup()
+
+
 class ShippedFileTests(unittest.TestCase):
     def test_shipped_source_avoids_scanner_substrings(self):
         needles = scanner_needles()
@@ -734,9 +849,9 @@ class ShippedFileTests(unittest.TestCase):
             self.assertNotIn(html, text, path.name)
             self.assertNotIn("insert" + "AdjacentHTML", text, path.name)
 
-    def test_version_is_1_5_0(self):
+    def test_version_is_1_5_1(self):
         text = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-        self.assertIn('version = "1.5.0"', text)
+        self.assertIn('version = "1.5.1"', text)
         self.assertIn("Favorite", text)
         self.assertIn("Workflow Helper", text)
         self.assertIn("Workflow Note", text)

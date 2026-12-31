@@ -16,6 +16,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import os
 import re
 import tempfile
 from pathlib import Path
@@ -60,19 +61,32 @@ VAE_SPATIAL = 16
 AUDIO_LATENT_FPS = 44100 / 1024
 FULL_PIXELS = 896 * 512
 
-SIZE_FULL = "Full ~896x512 area"
+SIZE_FULL = "Full (0.46 MP)"
+SIZE_COMPRESSED = "Compressed (0.23 MP)"
 SIZE_CHOICES = [
     SIZE_FULL,
-    "Compressed ~640x352 area",
-    "Compressed ~448x256 area",
-    "Compressed ~320x192 area",
+    SIZE_COMPRESSED,
+    "Compressed (0.11 MP)",
+    "Compressed (0.06 MP)",
 ]
 SIZE_PIXELS = {
     SIZE_FULL: 896 * 512,
-    "Compressed ~640x352 area": 640 * 352,
-    "Compressed ~448x256 area": 448 * 256,
-    "Compressed ~320x192 area": 320 * 192,
+    SIZE_COMPRESSED: 640 * 352,
+    "Compressed (0.11 MP)": 448 * 256,
+    "Compressed (0.06 MP)": 320 * 192,
 }
+# 1.5.0 labels. Pixel budgets stay the same; only the names changed.
+LEGACY_SIZE_LABELS = {
+    "Full ~896x512 area": SIZE_FULL,
+    "Compressed ~640x352 area": SIZE_COMPRESSED,
+    "Compressed ~448x256 area": "Compressed (0.11 MP)",
+    "Compressed ~320x192 area": "Compressed (0.06 MP)",
+}
+SIZE_TOOLTIP = (
+    "Pixel budget for the trimmed clip. The source aspect ratio is preserved; "
+    "the frame is fitted on a 16 px grid. Portrait, square, and landscape clips "
+    "use the same budgets."
+)
 
 MISSING_VAE = "(install MAGI-2-ComfyUI)"
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -152,6 +166,118 @@ def refmod_dir():
     return register_refmod_folder()
 
 
+def _path_is_inside(path, root):
+    """True when ``path`` resolves inside ``root``. Follows symlinks."""
+    if not path or not root:
+        return False
+    try:
+        path_real = os.path.realpath(str(path))
+        root_real = os.path.realpath(str(root))
+        if not path_real or not root_real:
+            return False
+        return os.path.commonpath([path_real, root_real]) == root_real
+    except (OSError, ValueError):
+        return False
+
+
+def _append_root(roots, value):
+    if value:
+        roots.append(str(value))
+
+
+def _allowed_media_roots():
+    """ComfyUI input/output/temp, the RefMod folder, and this module's temp subdir."""
+    roots = []
+    paths = _folder_paths_mod()
+    if paths is not None:
+        for getter_name in ("get_input_directory", "get_output_directory", "get_temp_directory"):
+            getter = getattr(paths, getter_name, None)
+            if callable(getter):
+                try:
+                    _append_root(roots, getter())
+                except Exception:
+                    pass
+        for attr in ("input_directory", "output_directory", "temp_directory"):
+            _append_root(roots, getattr(paths, attr, None))
+    _append_root(roots, refmod_dir())
+    mapping = getattr(paths, "folder_names_and_paths", None) if paths is not None else None
+    if isinstance(mapping, dict):
+        current = mapping.get(FOLDER_NAME)
+        if current:
+            entries = current[0] if isinstance(current, (list, tuple)) and current else current
+            if isinstance(entries, (list, tuple)):
+                for entry in entries:
+                    _append_root(roots, entry)
+            else:
+                _append_root(roots, entries)
+    _append_root(roots, _temp_dir())
+    unique = []
+    seen = set()
+    for root in roots:
+        real = os.path.realpath(root)
+        if real not in seen:
+            seen.add(real)
+            unique.append(real)
+    return unique
+
+
+def require_allowed_media_path(path, what="Reference file"):
+    """Resolve ``path`` and require it to sit in an allowed ComfyUI root."""
+    text = str(path or "").strip()
+    if not text:
+        raise Magi2RefModError(f"{what} path is empty.")
+    real = os.path.realpath(text)
+    for root in _allowed_media_roots():
+        if _path_is_inside(real, root):
+            return Path(real)
+    raise Magi2RefModError(
+        f"{what} must stay inside ComfyUI's input, output, or temp folders, "
+        f"or models/{FOLDER_NAME}."
+    )
+
+
+def guard_existing_media_path(path, what="Reference file"):
+    """Keep placeholder names. Existing files must resolve inside the allowed roots."""
+    text = str(path)
+    if Path(text).is_file():
+        require_allowed_media_path(text, what)
+    return text
+
+
+def _refmod_roots():
+    roots = [str(refmod_dir())]
+    paths = _folder_paths_mod()
+    mapping = getattr(paths, "folder_names_and_paths", None) if paths is not None else None
+    if isinstance(mapping, dict):
+        current = mapping.get(FOLDER_NAME)
+        if current:
+            entries = current[0] if isinstance(current, (list, tuple)) and current else current
+            if isinstance(entries, (list, tuple)):
+                roots.extend(str(entry) for entry in entries if entry)
+            elif entries:
+                roots.append(str(entries))
+    unique = []
+    seen = set()
+    for root in roots:
+        real = os.path.realpath(root)
+        if real not in seen:
+            seen.add(real)
+            unique.append(real)
+    return unique
+
+
+def require_refmod_file(path, name=None):
+    """Return ``path`` only when it resolves inside a RefMod folder."""
+    label = name or Path(str(path)).name
+    real = os.path.realpath(str(path))
+    for root in _refmod_roots():
+        if _path_is_inside(real, root):
+            return Path(real)
+    raise Magi2RefModError(
+        f"Video RefMod {label} must stay inside models/{FOLDER_NAME}."
+    )
+
+
 def list_refmod_files():
     names = []
     folder = refmod_dir()
@@ -181,6 +307,17 @@ def sanitize_name(name):
             "underscore, or hyphen, and it must start with a letter or digit."
         )
     return text
+
+
+def canonical_size(size):
+    """Return the current size label, or None when ``size`` is unknown.
+
+    Accepts the 1.5.1 megapixel labels and the 1.5.0 landscape-looking labels.
+    """
+    text = str(size or "")
+    if text in SIZE_PIXELS:
+        return text
+    return LEGACY_SIZE_LABELS.get(text)
 
 
 def validate_span(start_seconds, end_seconds):
@@ -430,7 +567,7 @@ def validate_spec(spec, what="MAGI2_REF_SPEC"):
         item = {}
         for key in ("image_path", "video_path", "audio_path"):
             if group.get(key):
-                item[key] = str(group[key])
+                item[key] = guard_existing_media_path(group[key], f"{what} {key}")
         if not item:
             raise Magi2RefModError(f"{what} has an empty reference group.")
         if "image_path" in item and len(item) != 1:
@@ -536,6 +673,9 @@ def _probe_seconds(path):
         import av
     except Exception:
         return None
+    if not Path(str(path)).is_file():
+        return None
+    path = require_allowed_media_path(path, "Reference video")
     try:
         with av.open(str(path)) as container:
             if container.duration is not None:
@@ -570,7 +710,7 @@ def _frames_from_video(video):
     if video is None:
         raise Magi2RefModError("Connect a VIDEO to Devil MAGI-2 Video RefMod Create.")
     if isinstance(video, (str, Path)):
-        return _decode_video_file(Path(video))
+        return _decode_video_file(require_allowed_media_path(video, "VIDEO"))
     if hasattr(video, "get_components"):
         components = video.get_components()
         images = getattr(components, "images", None)
@@ -633,7 +773,7 @@ def _decode_video_file(path):
     import av
     import numpy as np
 
-    path = Path(path)
+    path = require_allowed_media_path(path, "Reference video")
     if not path.is_file():
         raise Magi2RefModError(f"Reference video not found: {path}")
     frames = []
@@ -833,7 +973,7 @@ def save_refmod(path, payload):
 def load_refmod_file(path):
     from safetensors import safe_open
 
-    path = Path(path)
+    path = require_refmod_file(path)
     if not path.is_file():
         raise Magi2RefModError(f"Video RefMod file not found: {path}")
     with safe_open(str(path), framework="pt", device="cpu") as handle:
@@ -881,12 +1021,14 @@ def resolve_refmod_path(filename):
         try:
             found = paths.get_full_path(FOLDER_NAME, name)
             if found:
-                return Path(found)
+                return require_refmod_file(found, name)
+        except Magi2RefModError:
+            raise
         except Exception:
             pass
     candidate = refmod_dir() / name
     if candidate.is_file():
-        return candidate
+        return require_refmod_file(candidate, name)
     raise Magi2RefModError(
         f"Video RefMod {name} was not found in models/{FOLDER_NAME}."
     )
@@ -1028,6 +1170,7 @@ def _slice_audio_for_latent_range(audio, latent_frames, start, end):
 
 
 def _rewrite_trimmed_video(path, start_frame, end_frame, fps=REFERENCE_FPS):
+    path = require_allowed_media_path(path, "Reference video")
     frames, src_fps, audio, _source = _decode_video_file(path)
     frames, src_fps = _resample_fps(frames, src_fps, fps)
     start_px = 0 if start_frame <= 0 else pixel_frames_for_latent(start_frame)
@@ -1141,11 +1284,14 @@ def control_references(ref_latents, ref_spec=None, controls=None):
         trimmed = start != 0 or end != frames
         new_group = dict(group)
         if trimmed and Path(str(path)).is_file():
+            require_allowed_media_path(path, "Reference video")
             try:
                 rewritten = _rewrite_trimmed_video(path, start, end)
                 new_group["video_path"] = str(rewritten)
                 if "audio_path" in new_group:
                     new_group["audio_path"] = str(rewritten)
+            except Magi2RefModError:
+                raise
             except Exception as exc:
                 _LOG.warning("experimental trim could not rewrite %s: %s", path, exc)
         new_groups.append(new_group)
@@ -1177,7 +1323,7 @@ def create_refmod(
 ):
     name = sanitize_name(name)
     start, end, span = validate_span(start_seconds, end_seconds)
-    size_name = size if size in SIZE_PIXELS else SIZE_FULL
+    size_name = canonical_size(size) or SIZE_FULL
     frames, fps, video_audio, source = _frames_from_video(video)
     duration_src = frames.shape[0] / float(fps or REFERENCE_FPS)
     if start >= duration_src - 1e-3:
@@ -1264,12 +1410,14 @@ class DevilMAGI2VideoRefModCreate:
     CATEGORY = CATEGORY
     DESCRIPTION = (
         "Trim a VIDEO to 2-30 s, encode it with MAGI-2 Encode References, and save a "
-        "named Video RefMod in models/devil_magi2_refmods. Needs MAGI-2-ComfyUI."
+        "named Video RefMod in models/devil_magi2_refmods. Runs on its own so the file "
+        "is written even when nothing is connected to the outputs. Needs MAGI-2-ComfyUI."
     )
     SEARCH_ALIASES = ["magi-2", "magi2", "refmod", "video reference", "r2v"]
     RETURN_TYPES = (TYPE_REFMOD, "STRING")
     RETURN_NAMES = ("refmod", "label")
     FUNCTION = "create"
+    OUTPUT_NODE = True
 
     @classmethod
     def INPUT_TYPES(cls):
@@ -1280,7 +1428,7 @@ class DevilMAGI2VideoRefModCreate:
                 "name": ("STRING", {"default": "video_ref"}),
                 "start_seconds": ("FLOAT", {"default": 0.0, "min": 0.0, "max": 3600.0, "step": 0.1}),
                 "end_seconds": ("FLOAT", {"default": 5.0, "min": 0.1, "max": 3600.0, "step": 0.1}),
-                "size": (SIZE_CHOICES, {"default": SIZE_FULL}),
+                "size": (SIZE_CHOICES, {"default": SIZE_FULL, "tooltip": SIZE_TOOLTIP}),
                 "keep_audio": ("BOOLEAN", {"default": True}),
                 "vae": (_encoder_choices("vae"),),
                 "audio_decoder": (_encoder_choices("audio_decoder"),),
@@ -1290,6 +1438,16 @@ class DevilMAGI2VideoRefModCreate:
                 "audio_stats_override": ("STRING", {"default": "", "advanced": True}),
             },
         }
+
+    @classmethod
+    def VALIDATE_INPUTS(cls, size):
+        # Named ``size`` so ComfyUI skips the combo-list check for this widget.
+        # Old workflows still store the 1.5.0 labels.
+        if canonical_size(size) is None:
+            return (
+                f"Unknown size {size!r}. Pick Full (0.46 MP) or a Compressed budget."
+            )
+        return True
 
     def create(
         self,
@@ -1474,8 +1632,12 @@ __all__ = [
     "apply_refmods",
     "control_references",
     "create_refmod",
+    "canonical_size",
     "load_refmods",
     "register_refmod_folder",
+    "require_allowed_media_path",
+    "guard_existing_media_path",
+    "require_refmod_file",
     "set_test_hooks",
     "reset_test_hooks",
     "Magi2RefModError",

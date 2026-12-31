@@ -35,7 +35,7 @@
         {"name": "label", "type": "STRING", "links": [], "slot_index": 1}
       ],
       "properties": {"Node name for S&R": "DevilMAGI2VideoRefModCreate"},
-      "widgets_values": ["hero", 0, 5, "Compressed ~640x352 area", true, "Wan2.2_VAE.pth", "ear_vae"]
+      "widgets_values": ["hero", 0, 5, "Compressed (0.23 MP)", true, "Wan2.2_VAE.pth", "ear_vae"]
     },
     {
       "id": 3,

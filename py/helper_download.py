@@ -22,10 +22,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import ipaddress
 import json
 import os
 import re
 import shutil
+import socket
 import time
 import urllib.error
 import urllib.parse
@@ -46,6 +48,13 @@ CIVITAI_AUTH_MESSAGE = (
 )
 # One socket operation, connect or read. The download itself is not capped.
 HTTP_TIMEOUT_SECONDS = 300
+_BLOCKED_HOSTS = {
+    "localhost",
+    "localhost.localdomain",
+    "ip6-localhost",
+    "ip6-loopback",
+}
+_CGNAT = ipaddress.ip_network("100.64.0.0/10")
 
 # Same suffixes the card treats as a model file (see looksLikeModelFile).
 MODEL_EXTENSIONS = (
@@ -240,6 +249,71 @@ def describe_source(source):
         return "B2"
     host = urllib.parse.urlparse(source.get("url") or "").hostname
     return host or "the host"
+
+
+def _lookup_download_addrs(host, port):
+    """Resolve ``host`` for the SSRF check. Tests replace this."""
+    return socket.getaddrinfo(host, int(port or 0) or 80, type=socket.SOCK_STREAM)
+
+
+def _normalize_ip(value):
+    ip = ipaddress.ip_address(value)
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        return ip.ipv4_mapped
+    return ip
+
+
+def ip_is_blocked(value):
+    """True for loopback, private, link-local, and other non-public addresses."""
+    try:
+        ip = _normalize_ip(value)
+    except ValueError:
+        return True
+    if (
+        ip.is_loopback
+        or ip.is_private
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        return True
+    if ip.version == 4 and ip in _CGNAT:
+        return True
+    return False
+
+
+def assert_public_download_url(url):
+    """Refuse a URL whose host is local, private, or resolves to such an address."""
+    parsed = urllib.parse.urlparse(url or "")
+    if parsed.scheme not in {"http", "https"}:
+        raise DownloadError("The host redirected away from http.")
+    host = parsed.hostname
+    if not host:
+        raise DownloadError("The download URL has no host.")
+    host_l = host.lower().rstrip(".")
+    if host_l in _BLOCKED_HOSTS or host_l.endswith(".localhost"):
+        raise DownloadError("That download host is not allowed.")
+    try:
+        literal = ipaddress.ip_address(host_l)
+    except ValueError:
+        literal = None
+    if literal is not None:
+        if ip_is_blocked(literal):
+            raise DownloadError("That download host is not allowed.")
+        return
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        infos = _lookup_download_addrs(host_l, port)
+    except OSError as exc:
+        raise DownloadError("The download host could not be resolved.") from exc
+    if not infos:
+        raise DownloadError("The download host could not be resolved.")
+    for info in infos:
+        sockaddr = info[4] if info and len(info) > 4 else None
+        addr = sockaddr[0] if sockaddr else ""
+        if not addr or ip_is_blocked(addr):
+            raise DownloadError("That download host is not allowed.")
 
 
 def classify_source(url):
@@ -670,6 +744,7 @@ def _download_http_blocking(url, dest, job, hf_token="", civitai_token=""):
         for _hop in range(8):
             if urllib.parse.urlparse(current).scheme not in {"http", "https"}:
                 raise DownloadError("The host redirected away from http.")
+            assert_public_download_url(current)
             headers = request_headers(current, hf_token, civitai_token)
             request = urllib.request.Request(current, headers=headers, method="GET")
             opener = urllib.request.build_opener(_Unredirected)
@@ -688,6 +763,7 @@ def _download_http_blocking(url, dest, job, hf_token="", civitai_token=""):
                     nxt = urllib.parse.urljoin(getattr(response, "url", None) or current, location)
                     if urllib.parse.urlparse(nxt).scheme not in {"http", "https"}:
                         raise DownloadError("The host redirected away from http.")
+                    assert_public_download_url(nxt)
                     current = nxt
                     continue
                 failed = refusal_for_status(status, current)

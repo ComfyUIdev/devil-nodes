@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import importlib.util
+import os
 import sys
 import tempfile
 import types
@@ -224,9 +225,15 @@ class Magi2VideoRefModTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.models = Path(self.tmp.name) / "models"
         self.models.mkdir()
+        self.input_dir = Path(self.tmp.name) / "input"
+        self.output_dir = Path(self.tmp.name) / "output"
+        self.input_dir.mkdir()
+        self.output_dir.mkdir()
         folders = types.SimpleNamespace(
             models_dir=str(self.models),
             folder_names_and_paths={},
+            get_input_directory=lambda: str(self.input_dir),
+            get_output_directory=lambda: str(self.output_dir),
             get_temp_directory=lambda: str(Path(self.tmp.name) / "temp"),
             get_filename_list=lambda kind: sorted(
                 path.name for path in (self.models / refmod.FOLDER_NAME).glob("*.safetensors")
@@ -264,8 +271,13 @@ class Magi2VideoRefModTests(unittest.TestCase):
         create = refmod.DevilMAGI2VideoRefModCreate
         spec = create.INPUT_TYPES()
         self.assertEqual(spec["required"]["video"][0], "VIDEO")
+        self.assertEqual(spec["required"]["size"][0], refmod.SIZE_CHOICES)
         self.assertEqual(spec["required"]["size"][0][0], refmod.SIZE_FULL)
+        self.assertEqual(spec["required"]["size"][1]["default"], refmod.SIZE_FULL)
+        self.assertIn("aspect ratio is preserved", spec["required"]["size"][1]["tooltip"])
         self.assertEqual(create.RETURN_TYPES, (refmod.TYPE_REFMOD, "STRING"))
+        self.assertEqual(create.RETURN_NAMES, ("refmod", "label"))
+        self.assertTrue(create.OUTPUT_NODE)
         load_spec = refmod.DevilMAGI2VideoRefModLoad.INPUT_TYPES()["required"]
         self.assertEqual(load_spec["refmod_1"][0][0], "None")
         self.assertEqual(load_spec["strength_4"][1]["max"], 1.0)
@@ -534,6 +546,161 @@ class Magi2VideoRefModTests(unittest.TestCase):
         self.assertEqual(links[2][1:5], [3, 0, apply_node["id"], 0])
         self.assertEqual(links[8][3:5], [control["id"], 0])
         self.assertEqual(links[10][1:3], [control["id"], 0])
+        create_node = next(node for node in data["nodes"] if node["type"] == "DevilMAGI2VideoRefModCreate")
+        self.assertEqual(create_node["outputs"][0]["links"], [])
+        self.assertEqual(create_node["outputs"][1]["links"], [])
+        self.assertEqual(create_node["widgets_values"][3], refmod.SIZE_COMPRESSED)
+
+    def test_create_is_an_output_node_and_keeps_its_outputs(self):
+        create = refmod.DevilMAGI2VideoRefModCreate
+        self.assertTrue(getattr(create, "OUTPUT_NODE", False))
+        self.assertEqual(create.RETURN_TYPES, (refmod.TYPE_REFMOD, "STRING"))
+        self.assertEqual(create.FUNCTION, "create")
+        video = FakeVideo(_frames(2.4), source="solo.mp4")
+        payload, label = create().create(
+            video, "solo", 0.0, 2.4, refmod.SIZE_FULL, False, "Wan2.2_VAE.pth", "ear_vae"
+        )
+        self.assertEqual(payload["name"], "solo")
+        self.assertIn("solo", label)
+        self.assertTrue((self.models / refmod.FOLDER_NAME / "solo.safetensors").is_file())
+
+    def test_size_labels_are_orientation_neutral_budgets(self):
+        self.assertEqual(
+            refmod.SIZE_CHOICES,
+            [
+                "Full (0.46 MP)",
+                "Compressed (0.23 MP)",
+                "Compressed (0.11 MP)",
+                "Compressed (0.06 MP)",
+            ],
+        )
+        self.assertEqual(refmod.SIZE_FULL, "Full (0.46 MP)")
+        self.assertEqual(refmod.SIZE_PIXELS["Full (0.46 MP)"], 896 * 512)
+        self.assertEqual(refmod.SIZE_PIXELS["Compressed (0.23 MP)"], 640 * 352)
+        self.assertEqual(refmod.SIZE_PIXELS["Compressed (0.11 MP)"], 448 * 256)
+        self.assertEqual(refmod.SIZE_PIXELS["Compressed (0.06 MP)"], 320 * 192)
+        for old, new in refmod.LEGACY_SIZE_LABELS.items():
+            self.assertEqual(refmod.canonical_size(old), new)
+            self.assertEqual(refmod.SIZE_PIXELS[new], {
+                "Full ~896x512 area": 896 * 512,
+                "Compressed ~640x352 area": 640 * 352,
+                "Compressed ~448x256 area": 448 * 256,
+                "Compressed ~320x192 area": 320 * 192,
+            }[old])
+            self.assertNotIn(old, refmod.SIZE_CHOICES)
+        portrait_w, portrait_h = refmod.area_resize(512, 896, refmod.SIZE_PIXELS[refmod.SIZE_FULL])
+        self.assertGreater(portrait_h, portrait_w)
+        landscape_w, landscape_h = refmod.area_resize(896, 512, refmod.SIZE_PIXELS[refmod.SIZE_FULL])
+        self.assertGreater(landscape_w, landscape_h)
+
+    def test_old_size_labels_validate_and_create(self):
+        create = refmod.DevilMAGI2VideoRefModCreate
+        for old in refmod.LEGACY_SIZE_LABELS:
+            self.assertIs(create.VALIDATE_INPUTS(old), True)
+        for new in refmod.SIZE_CHOICES:
+            self.assertIs(create.VALIDATE_INPUTS(new), True)
+        refused = create.VALIDATE_INPUTS("Huge 4K")
+        self.assertIsInstance(refused, str)
+        self.assertIn("Unknown size", refused)
+
+        video = FakeVideo(_frames(2.4, height=96, width=64), source="portrait.mp4")
+        created_new, _label = create().create(
+            video, "port_new", 0.0, 2.4, refmod.SIZE_COMPRESSED, False, "Wan2.2_VAE.pth", "ear_vae"
+        )
+        created_old, _label = create().create(
+            video,
+            "port_old",
+            0.0,
+            2.4,
+            "Compressed ~640x352 area",
+            False,
+            "Wan2.2_VAE.pth",
+            "ear_vae",
+        )
+        self.assertEqual(created_new["width"], created_old["width"])
+        self.assertEqual(created_new["height"], created_old["height"])
+        self.assertGreater(created_old["height"], created_old["width"])
+        self.assertEqual(created_old["size"], refmod.SIZE_COMPRESSED)
+
+        legacy_path = self.models / refmod.FOLDER_NAME / "legacy.safetensors"
+        payload = dict(created_old)
+        payload["name"] = "legacy"
+        payload["size"] = "Compressed ~640x352 area"
+        refmod.save_refmod(legacy_path, payload)
+        loaded = refmod.load_refmod_file(legacy_path)
+        self.assertEqual(loaded["name"], "legacy")
+        self.assertEqual(loaded["size"], "Compressed ~640x352 area")
+        self.assertTrue(torch.equal(loaded["video_latent"], created_old["video_latent"]))
+
+    def test_readme_describes_the_two_step_create_load_flow(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        self.assertIn("Full (0.46 MP)", readme)
+        self.assertIn("Compressed (0.23 MP)", readme)
+        self.assertIn("aspect ratio is preserved", readme)
+        self.assertIn("Refresh node definitions", readme)
+        self.assertIn("Bypass Create afterwards", readme)
+        self.assertIn("1.5.0 labels", readme)
+
+    def test_media_paths_must_stay_inside_allowed_roots(self):
+        inside = self.input_dir / "clip.mp4"
+        inside.write_bytes(b"not-a-real-video")
+        allowed = refmod.require_allowed_media_path(inside, "VIDEO")
+        self.assertEqual(allowed, Path(os.path.realpath(inside)))
+
+        outside = Path(self.tmp.name) / "outside.mp4"
+        outside.write_bytes(b"secret")
+        with self.assertRaises(refmod.Magi2RefModError) as caught:
+            refmod.require_allowed_media_path(outside, "VIDEO")
+        self.assertIn("must stay inside", str(caught.exception))
+
+        escaped = self.input_dir / "escape.mp4"
+        escaped.symlink_to(outside)
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod.require_allowed_media_path(escaped, "VIDEO")
+
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod._frames_from_video(str(outside))
+
+        kept = refmod.validate_spec(
+            {"groups": [{"image_path": "face.png"}, {"video_path": "video_1"}, {"audio_path": "solo.wav"}]}
+        )
+        self.assertEqual(kept["groups"][1], {"video_path": "video_1"})
+
+        sneaky = self.input_dir / "ok-name.mp4"
+        sneaky.symlink_to(outside)
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod.validate_spec({"groups": [{"video_path": str(sneaky)}]})
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod.validate_spec({"groups": [{"video_path": str(outside)}]})
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod._probe_seconds(str(outside))
+        self.assertIsNone(refmod._probe_seconds("video_1"))
+
+        allowed_spec = refmod.validate_spec({"groups": [{"video_path": str(inside)}]})
+        self.assertEqual(allowed_spec["groups"][0]["video_path"], str(inside))
+
+    def test_resolve_refmod_path_stays_in_the_refmod_folder(self):
+        video = FakeVideo(_frames(2.4), source="source-clip.mp4")
+        refmod.DevilMAGI2VideoRefModCreate().create(
+            video, "hero", 0.0, 2.4, refmod.SIZE_FULL, False, "Wan2.2_VAE.pth", "ear_vae"
+        )
+        resolved = refmod.resolve_refmod_path("../hero.safetensors")
+        self.assertEqual(resolved.name, "hero.safetensors")
+        root = os.path.realpath(self.models / refmod.FOLDER_NAME)
+        self.assertEqual(os.path.commonpath([root, os.path.realpath(resolved)]), root)
+
+        outsider = Path(self.tmp.name) / "stolen.safetensors"
+        outsider.write_bytes(b"nope")
+        self.folders.get_full_path = lambda kind, name: str(outsider)
+        with self.assertRaises(refmod.Magi2RefModError) as caught:
+            refmod.resolve_refmod_path("hero.safetensors")
+        self.assertIn("must stay inside", str(caught.exception))
+
+        link = self.models / refmod.FOLDER_NAME / "alias.safetensors"
+        link.symlink_to(outsider)
+        self.folders.get_full_path = lambda kind, name: str(self.models / refmod.FOLDER_NAME / name)
+        with self.assertRaises(refmod.Magi2RefModError):
+            refmod.resolve_refmod_path("alias.safetensors")
 
     def test_source_does_not_import_magi2_pack(self):
         text = (ROOT / "py" / "magi2_video_refmod.py").read_text(encoding="utf-8")
